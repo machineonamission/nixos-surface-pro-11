@@ -272,11 +272,11 @@ in
       srcs = [
         (final.fetchurl {
           url = "https://github.com/tyvsmith/facelock/releases/download/assets/scrfd_2.5g_bnkps.onnx";
-          hash = "sha256-vCS8NJmRSBw8p5PPiTBnIxYsKAy1gMWl5J3zdg31ws4=";
+          hash = "sha256-vCS7NJSRSBw8p5PPiTBnIxYsKAyyhMWl5J3zdgv1ws4=";
         })
         (final.fetchurl {
           url = "https://github.com/tyvsmith/facelock/releases/download/assets/w600k_r50.onnx";
-          hash = "sha256-TAY0HDPNyp+GeB2rDoKfiK1bZL6futnrq8nr7fxhnkM=";
+          hash = "sha256-TAY0HDPCyh+GeB2rDoKfiK1bZL6fulbla8nr3vxhnkM=";
         })
       ];
       dontUnpack = true;
@@ -285,13 +285,13 @@ in
         cp ${
           final.fetchurl {
             url = "https://github.com/tyvsmith/facelock/releases/download/assets/scrfd_2.5g_bnkps.onnx";
-            hash = "sha256-vCS8NJmRSBw8p5PPiTBnIxYsKAy1gMWl5J3zdg31ws4=";
+            hash = "sha256-vCS7NJSRSBw8p5PPiTBnIxYsKAyyhMWl5J3zdgv1ws4=";
           }
         } $out/models/scrfd_2.5g_bnkps.onnx
         cp ${
           final.fetchurl {
             url = "https://github.com/tyvsmith/facelock/releases/download/assets/w600k_r50.onnx";
-            hash = "sha256-TAY0HDPNyp+GeB2rDoKfiK1bZL6futnrq8nr7fxhnkM=";
+            hash = "sha256-TAY0HDPCyh+GeB2rDoKfiK1bZL6fulbla8nr3vxhnkM=";
           }
         } $out/models/w600k_r50.onnx
       '';
