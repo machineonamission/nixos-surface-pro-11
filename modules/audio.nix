@@ -37,12 +37,12 @@ in
       description = "Enable the SP11 audio stack (UCM overlay + WirePlumber + filter chain).";
     };
 
-    loudFilterChain = lib.mkEnableOption ''
+    loudFilterChain = (lib.mkEnableOption ''
       the Windows-speaker-tuning PipeWire filter chain ("Internal speakers"
       sink with Dolby-derived EQ + protection limiters). When off you still
       get sound, straight from the raw hardware sink at whatever volume the
       sink route has
-    '';
+    '') // { default = true; };
   };
 
   config = lib.mkIf (config.hardware.surfacePro11.enable && cfg.enable) {
