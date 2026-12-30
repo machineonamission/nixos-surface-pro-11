@@ -198,7 +198,7 @@ in
         final.makeWrapper
         final.gettext # msgfmt for the locale catalogs
         final.pkg-config
-        final.clang # libclang for v4l2-sys-mit's bindgen
+        final.libclang # libclang.so + LIBCLANG_PATH for v4l2-sys-mit's bindgen
       ];
 
       buildInputs = [
