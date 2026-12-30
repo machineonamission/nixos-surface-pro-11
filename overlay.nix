@@ -198,8 +198,14 @@ in
         final.makeWrapper
         final.gettext # msgfmt for the locale catalogs
         final.pkg-config
-        final.libclang # libclang.so + LIBCLANG_PATH for v4l2-sys-mit's bindgen
+        final.libclang # bindgen's libclang.so lives in the lib output
       ];
+
+      # bindgen 0.65 doesn't discover libclang in the store on its own; point
+      # it at the lib output explicitly. And it ignores NIX_CFLAGS_COMPILE, so
+      # hand the kernel uapi headers (linux/videodev2.h) to clang directly.
+      LIBCLANG_PATH = "${final.lib.getLib final.libclang}/lib";
+      BINDGEN_EXTRA_CLANG_ARGS = "-isystem ${final.linuxHeaders}/include";
 
       buildInputs = [
         final.libxkbcommon # workspace dep (lock-screen key grabbing)
