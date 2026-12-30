@@ -200,6 +200,16 @@ in
       }
     ];
 
+    # facelock dlopens the validated library via /proc/self/fd/N, so its
+    # DT_RUNPATH ($ORIGIN) resolves to /proc/self/fd and the NEEDED libs must
+    # come from the loader's fallback search path. NixOS' glibc searches the
+    # system profile's lib dir, so the deps live there. (libgcc_s ships in the
+    # loader's compiled-in xgcc default dir; libstdc++ does not.)
+    environment.systemPackages = [
+      pkgs.protobuf
+      pkgs.stdenv.cc.cc.lib
+    ];
+
     # ── IR camera path ──────────────────────────────────────────────
     services.udev.packages = [ sp11.faceData ]; # 70-surface-pro-11-ir.rules
 
