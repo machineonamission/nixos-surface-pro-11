@@ -162,15 +162,40 @@ in
     services.dbus.packages = [ sp11.facelock ];
 
     # facelock's privileged loader only trusts /usr/lib*/facelock copies (see
-    # the onnxruntimeTrusted comment in overlay.nix); expose it globally as
-    # /usr/lib/facelock so the daemon AND `facelock enroll` (root) both find it.
+    # the onnxruntimeTrusted comment in overlay.nix). Two NixOS quirks shape
+    # the delivery:
+    #   - auto-optimise-store hardlinks every store file >= 4 KiB into
+    #     /nix/store/.links/, so any store file has nlink >= 2 — which
+    #     facelock's gate rejects. The files must therefore be PLAIN copies,
+    #     staged on tmpfs at boot.
+    #   - facelock hard-codes the /usr/lib/facelock path, so the staged dir
+    #     is bind-mounted there (visible to the daemon and to root's
+    #     `facelock enroll` alike).
+    systemd.services.facelock-ort-stage = {
+      description = "Stage the trusted ONNX Runtime copy for facelock";
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = pkgs.writeScript "facelock-ort-stage" ''
+          #!${pkgs.bash}/bin/bash
+          set -eu
+          rm -rf /run/facelock-ort
+          mkdir -m 0755 -p /run/facelock-ort
+          cp -L --no-preserve=mode ${sp11.onnxruntimeTrusted}/* /run/facelock-ort/
+          chmod 0555 /run/facelock-ort/*
+        '';
+      };
+    };
     systemd.mounts = [
       {
         # name is derived from `where` by the module (as "<path>.mount").
-        what = "${sp11.onnxruntimeTrusted}";
+        what = "/run/facelock-ort";
         where = "/usr/lib/facelock";
         type = "none";
         options = "bind";
+        after = [ "facelock-ort-stage.service" ];
+        requires = [ "facelock-ort-stage.service" ];
         wantedBy = [ "multi-user.target" ];
       }
     ];
