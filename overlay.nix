@@ -190,13 +190,19 @@ in
       # slow, skip on the tablet build.
       doCheck = false;
 
+      # nixpkgs' cargo hook forces AWS_LC_SYS_USE_SYSTEM=1, and this nixpkgs
+      # buildRustPackage doesn't auto-apply defaultCrateOverrides, so we wire
+      # the system aws-lc in by hand (the monocle pattern): pkg-config finds
+      # aws-lc.pc from the dev output.
       nativeBuildInputs = [
         final.makeWrapper
         final.gettext # msgfmt for the locale catalogs
+        final.pkg-config
       ];
 
       buildInputs = [
         final.libxkbcommon # workspace dep (lock-screen key grabbing)
+        final.aws-lc # aws-lc-sys links this (rustls default crypto backend)
       ];
 
       meta.mainProgram = "facelock";
