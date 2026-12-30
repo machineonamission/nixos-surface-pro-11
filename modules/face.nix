@@ -90,8 +90,10 @@ in
       after = [
         "local-fs.target"
         "facelock-key-init.service"
+        "usr-lib-facelock.mount"
       ];
       wants = [ "facelock-key-init.service" ];
+      requires = [ "usr-lib-facelock.mount" ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
         Type = "dbus";
@@ -159,9 +161,19 @@ in
     # D-Bus activation file (Exec path patched to the store in the package).
     services.dbus.packages = [ sp11.facelock ];
 
-    # on the system profile so ld.so.cache resolves libonnxruntime.so.1 for
-    # the privileged daemon (see the serviceConfig comment above).
-    environment.systemPackages = [ pkgs.onnxruntime ];
+    # facelock's privileged loader only trusts /usr/lib*/facelock copies (see
+    # the onnxruntimeTrusted comment in overlay.nix); expose it globally as
+    # /usr/lib/facelock so the daemon AND `facelock enroll` (root) both find it.
+    systemd.mounts = [
+      {
+        name = "usr-lib-facelock";
+        what = "${sp11.onnxruntimeTrusted}";
+        where = "/usr/lib/facelock";
+        type = "none";
+        options = "bind";
+        wantedBy = [ "multi-user.target" ];
+      }
+    ];
 
     # ── IR camera path ──────────────────────────────────────────────
     services.udev.packages = [ sp11.faceData ]; # 70-surface-pro-11-ir.rules

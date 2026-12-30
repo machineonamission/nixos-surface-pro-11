@@ -297,6 +297,32 @@ in
       '';
     };
 
+    # facelock only loads ONNX Runtime from fixed /usr/lib*/… roots behind a
+    # hard gate (facelock-face/src/provider.rs): real root-owned file, nlink==1,
+    # no group/world-write, RUNPATH empty or $ORIGIN only. nixpkgs'
+    # onnxruntime fails that gate (store RUNPATH, nlink 2, versioned symlink),
+    # and a privileged daemon rejects ORT_DYLIB_PATH outright. So: a fresh copy
+    # with RUNPATH rewritten to $ORIGIN, its non-glibc NEEDED deps beside it
+    # (their own store RUNPATHs resolve the rest), and the face module
+    # bind-mounting this directory onto /usr/lib/facelock.
+    onnxruntimeTrusted =
+      final.runCommand "onnxruntime-facelock"
+        {
+          nativeBuildInputs = [ final.patchelf ];
+        }
+        ''
+          mkdir -p $out
+          cp -L ${final.onnxruntime}/lib/libonnxruntime.so.1 $out/libonnxruntime.so.1
+          cp -L ${final.onnxruntime}/lib/libonnxruntime_providers_shared.so $out/
+          cp -L $(find ${final.protobuf.lib}/lib -name 'libprotobuf-lite.so.*.*.*' -type f) $out/
+          cp -L ${final.stdenv.cc.cc.lib}/lib/libstdc++.so.6 $out/
+          cp -L ${final.stdenv.cc.cc.lib}/lib/libgcc_s.so.1 $out/
+          # $ORIGIN only (the gate's sole allowance); libstdc++ needs it to find
+          # libgcc_s here since its own RUNPATH is gone with the plain copy.
+          patchelf --set-rpath '$ORIGIN' $out/libonnxruntime.so.1 $out/libstdc++.so.6
+          chmod 0555 $out/*
+        '';
+
     # IR camera glue: stable node symlink rule, CAMSS graph wiring (needs
     # media-ctl + v4l2-ctl), and the facelock platform quirk. The udev rule's
     # SYSTEMD_WANTS and the PAM lane both drive the same wrapped script.
