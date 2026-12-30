@@ -211,6 +211,7 @@ in
         final.libxkbcommon # workspace dep (lock-screen key grabbing)
         final.aws-lc # aws-lc-sys links this (rustls default crypto backend)
         final.linuxHeaders # bindgen: linux/videodev2.h for v4l2-sys-mit
+        final.sqlite # rusqlite (system sqlite, not bundled) in facelock-store
       ];
 
       meta.mainProgram = "facelock";
