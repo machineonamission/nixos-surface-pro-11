@@ -166,7 +166,7 @@ in
     # /usr/lib/facelock so the daemon AND `facelock enroll` (root) both find it.
     systemd.mounts = [
       {
-        name = "usr-lib-facelock";
+        # name is derived from `where` by the module (as "<path>.mount").
         what = "${sp11.onnxruntimeTrusted}";
         where = "/usr/lib/facelock";
         type = "none";
