@@ -311,18 +311,18 @@ in
       in
       final.symlinkJoin {
         name = "surface-pro-11-face-data";
-        paths = [
-          irGraph
-          final.v4l-utils
-        ];
+        paths = [ irGraph ];
         nativeBuildInputs = [ final.makeWrapper ];
         postBuild = ''
+          # v4l-utils goes on the script's PATH only, NOT into paths=: joining
+          # its output would also merge its lib/udev/rules.d (70-infrared.rules
+          # calls /usr/bin/ir-keytable, which fails the NixOS udev check).
           wrapProgram $out/bin/surface-pro-11-ir-graph --prefix PATH : ${
             final.lib.makeBinPath [ final.v4l-utils ]
           }
           mkdir -p $out/lib/udev/rules.d $out/share/facelock/quirks.d
-          cp ${./modules/facelock/70-surface-pro-11-ir.rules} $out/lib/udev/rules.d/
-          cp ${./modules/facelock/60-surface-pro-11-ir.toml} $out/share/facelock/quirks.d/
+          cp ${./modules/facelock/70-surface-pro-11-ir.rules} $out/lib/udev/rules.d/70-surface-pro-11-ir.rules
+          cp ${./modules/facelock/60-surface-pro-11-ir.toml} $out/share/facelock/quirks.d/60-surface-pro-11-ir.toml
         '';
       };
   };
