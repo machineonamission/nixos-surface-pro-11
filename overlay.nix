@@ -184,7 +184,7 @@ in
         ./modules/facelock/0003-daemon-interrogate-a-late-camera-before-the-next-authentication.patch
       ];
 
-      cargoHash = final.lib.fakeHash;
+      cargoHash = "sha256-vktIUnXns/tnNniI5FwhuQygInEsD3VridmJGwQ183s=";
 
       # Upstream runs the workspace test suite in CI; it needs a camera and is
       # slow, skip on the tablet build.
