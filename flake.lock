@@ -1,0 +1,44 @@
+{
+  "nodes": {
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1798465808,
+        "narHash": "sha256-5MIUMnEVzI7fB5zVYtp7fVQCyDzDlwexov826oEZs/E=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "c4761e97a7a1219b83355ea42658cecc5f6d9b40",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "nixpkgs": "nixpkgs",
+        "sp11-linux": "sp11-linux"
+      }
+    },
+    "sp11-linux": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1788653102,
+        "narHash": "sha256-KO8ThItsFDJfnK5Ba1BKIeyB0vgcG55h3a+/1+5BFlo=",
+        "owner": "turbineBMW",
+        "repo": "surface-pro-11-linux",
+        "rev": "15e590c3c3298dd75a0b79256efa815c15dc0897",
+        "type": "github"
+      },
+      "original": {
+        "owner": "turbineBMW",
+        "repo": "surface-pro-11-linux",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
