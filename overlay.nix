@@ -205,7 +205,7 @@ in
       # it at the lib output explicitly. And it ignores NIX_CFLAGS_COMPILE, so
       # hand the kernel uapi headers (linux/videodev2.h) to clang directly.
       LIBCLANG_PATH = "${final.lib.getLib final.libclang}/lib";
-      BINDGEN_EXTRA_CLANG_ARGS = "-isystem ${final.linuxHeaders}/include";
+      BINDGEN_EXTRA_CLANG_ARGS = "-isystem ${final.linuxHeaders}/include -isystem ${final.glibc.dev}/include";
 
       buildInputs = [
         final.libxkbcommon # workspace dep (lock-screen key grabbing)
