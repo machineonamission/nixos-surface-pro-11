@@ -313,12 +313,12 @@ in
         name = "surface-pro-11-face-data";
         paths = [
           irGraph
-          final.v4l_utils
+          final.v4l-utils
         ];
         nativeBuildInputs = [ final.makeWrapper ];
         postBuild = ''
           wrapProgram $out/bin/surface-pro-11-ir-graph --prefix PATH : ${
-            final.lib.makeBinPath [ final.v4l_utils ]
+            final.lib.makeBinPath [ final.v4l-utils ]
           }
           mkdir -p $out/lib/udev/rules.d $out/share/facelock/quirks.d
           cp ${./modules/facelock/70-surface-pro-11-ir.rules} $out/lib/udev/rules.d/
