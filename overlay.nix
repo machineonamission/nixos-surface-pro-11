@@ -217,12 +217,17 @@ in
       meta.mainProgram = "facelock";
 
       # rustPlatform already built the workspace; install like the Arch package.
+      # cargoBuildHook builds with --target, so artifacts live under
+      # target/<triple>/release, not target/release.
       installPhase = ''
         runHook preInstall
 
-        install -Dm755 target/release/facelock $out/bin/facelock
-        install -Dm755 target/release/facelock-polkit-agent $out/bin/facelock-polkit-agent
-        install -Dm755 target/release/libpam_facelock.so $out/lib/security/pam_facelock.so
+        release=target/$CARGO_BUILD_TARGET/release
+        test -f $release/facelock || release=target/release
+
+        install -Dm755 $release/facelock $out/bin/facelock
+        install -Dm755 $release/facelock-polkit-agent $out/bin/facelock-polkit-agent
+        install -Dm755 $release/libpam_facelock.so $out/lib/security/pam_facelock.so
 
         # config template + quirks database (modules write /etc declaratively;
         # these are the factory copies).
