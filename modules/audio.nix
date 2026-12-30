@@ -69,11 +69,14 @@ in
       wireplumber.serviceConfig.Environment = envVars;
     };
 
-    services.pipewire.extraConfig = lib.optionalAttrs cfg.loudFilterChain {
-      # Self-contained: loads libpipewire-module-filter-chain itself (with
-      # flags=nofail so a broken chain can't take PipeWire down) and builds
-      # the Dolby-derived graph from the Windows tuning.
-      "50-sp11-speakers".source = ./files/50-sp11-speakers.conf;
+    # Arbitrary pipewire.conf.d drops go via environment.etc (extraConfig only
+    # accepts the canonical filenames: pipewire.conf, client.conf, … — the
+    # module itself writes its generated files there too). The user pipewire
+    # instance reads /etc/pipewire/pipewire.conf.d/. Self-contained conf:
+    # loads libpipewire-module-filter-chain itself (flags=nofail, so a broken
+    # chain can't take PipeWire down) and builds the Dolby-derived graph.
+    environment.etc = lib.optionalAttrs cfg.loudFilterChain {
+      "pipewire/pipewire.conf.d/50-sp11-speakers.conf".source = ./files/50-sp11-speakers.conf;
     };
 
     services.pipewire.wireplumber.extraConfig."51-sp11-speakers".source = ./files/51-sp11-speakers.conf;
