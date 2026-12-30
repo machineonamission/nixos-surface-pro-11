@@ -175,7 +175,7 @@ in
         owner = "tyvsmith";
         repo = "facelock";
         rev = "82307d0cb77e557d12a7b4a1987f3093b9f58a49";
-        hash = final.lib.fakeHash;
+        hash = "sha256-lQ6hnfpBSjqn9rKCnNs59Ke0wQu+T9MFvnTrGZUEXp8=";
       };
 
       patches = [
