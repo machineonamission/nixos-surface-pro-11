@@ -57,7 +57,10 @@ in
       enable = true;
       alsa.enable = true;
       pulse.enable = true;
-      wireplumber.extraConfig."51-sp11-speakers".source = ./files/51-sp11-speakers.conf;
+      # NOTE: .source does NOT work on wireplumber.extraConfig (the module
+      # serializes it as a literal `source = "..."` key instead of inlining
+      # the file) — readFile it instead.
+      wireplumber.extraConfig."51-sp11-speakers".text = builtins.readFile ./files/51-sp11-speakers.conf;
     } // lib.optionalAttrs cfg.loudFilterChain {
       configPackages = [ sp11PipewireConfig ];
     };
