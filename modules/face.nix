@@ -194,6 +194,11 @@ in
         where = "/usr/lib/facelock";
         type = "none";
         options = "bind";
+        # NixOS mounts default to Before=local-fs.target; the staging service
+        # is a normal service (After=sysinit.target), and sysinit is ordered
+        # after local-fs — keep the mount out of the local-fs chain to avoid
+        # the cycle. It's only a /run bind mount anyway.
+        before = [ ];
         after = [ "facelock-ort-stage.service" ];
         requires = [ "facelock-ort-stage.service" ];
         wantedBy = [ "multi-user.target" ];
