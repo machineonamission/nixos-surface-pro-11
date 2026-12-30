@@ -206,7 +206,7 @@ in
     # system profile's lib dir, so the deps live there. (libgcc_s ships in the
     # loader's compiled-in xgcc default dir; libstdc++ does not.)
     environment.systemPackages = [
-      pkgs.protobuf
+      pkgs.protobuf.lib
       pkgs.stdenv.cc.cc.lib
     ];
 
