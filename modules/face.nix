@@ -76,8 +76,8 @@ in
       before = [ "facelock-daemon.service" ];
       unitConfig.ConditionPathExists = "!/etc/facelock/encryption.key";
       serviceConfig = {
-        type = "oneshot";
-        execStart = "${pkgs.bash}/bin/sh -c 'umask 077; ${pkgs.coreutils}/bin/head -c 32 /dev/urandom > /etc/facelock/encryption.key'";
+        Type = "oneshot";
+        ExecStart = "${pkgs.bash}/bin/sh -c 'umask 077; ${pkgs.coreutils}/bin/head -c 32 /dev/urandom > /etc/facelock/encryption.key'";
       };
     };
 
@@ -94,64 +94,64 @@ in
       wants = [ "facelock-key-init.service" ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
-        type = "dbus";
-        busName = "org.facelock.Daemon";
-        execStart = "${sp11.facelock}/bin/facelock daemon";
+        Type = "dbus";
+        BusName = "org.facelock.Daemon";
+        ExecStart = "${sp11.facelock}/bin/facelock daemon";
         # ort (load-dynamic) dlopens the ONNX runtime by soname; point it at
         # the store copy (the CPU execution provider is the default).
-        environment = [ "ORT_DYLIB_PATH=${pkgs.onnxruntime}/lib/libonnxruntime.so" ];
-        restart = "on-failure";
-        restartSec = 3;
-        limitNOFILE = 1024;
-        umask = "0027";
+        Environment = [ "ORT_DYLIB_PATH=${pkgs.onnxruntime}/lib/libonnxruntime.so" ];
+        Restart = "on-failure";
+        RestartSec = 3;
+        LimitNOFILE = 1024;
+        UMask = "0027";
 
-        protectSystem = "strict";
-        inaccessiblePaths = [
+        ProtectSystem = "strict";
+        InaccessiblePaths = [
           "/home"
           "/root"
         ];
         # ProtectHome=yes would hide /run/user/ (the daemon sends desktop
         # notifications via runuser into the user bus).
-        protectHome = false;
-        readWritePaths = [
+        ProtectHome = false;
+        ReadWritePaths = [
           "/var/lib/facelock"
           "/var/log/facelock"
         ];
-        privateTmp = true;
-        noNewPrivileges = true;
+        PrivateTmp = true;
+        NoNewPrivileges = true;
 
-        protectKernelTunables = true;
-        protectKernelModules = true;
-        protectControlGroups = true;
-        restrictNamespaces = true;
-        lockPersonality = true;
-        restrictRealtime = true;
-        restrictSuidSgid = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        RestrictNamespaces = true;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSuidSgid = true;
 
         # runuser into the user session bus needs CAP_SETUID/CAP_SETGID ambient;
         # CAP_CHOWN (bounding only) covers the startup state-layout reconcile.
-        capabilityBoundingSet = [
+        CapabilityBoundingSet = [
           "CAP_SETUID"
           "CAP_SETGID"
           "CAP_CHOWN"
         ];
-        ambientCapabilities = [
+        AmbientCapabilities = [
           "CAP_SETUID"
           "CAP_SETGID"
         ];
 
-        restrictAddressFamilies = [
+        RestrictAddressFamilies = [
           "AF_UNIX"
           "AF_NETLINK"
         ];
-        ipAddressDeny = true;
-        systemCallFilter = [ "@system-service" ];
-        systemCallErrorNumber = "EPERM";
-        systemCallArchitectures = "native";
+        IPAddressDeny = "any";
+        SystemCallFilter = [ "@system-service" ];
+        SystemCallErrorNumber = "EPERM";
+        SystemCallArchitectures = "native";
 
-        protectProc = "invisible";
-        procSubset = "pid";
-        protectHostname = true;
+        ProtectProc = "invisible";
+        ProcSubset = "pid";
+        ProtectHostname = true;
       };
     };
 
@@ -168,9 +168,9 @@ in
     systemd.services.surface-pro-11-ir-camera = {
       description = "Wire the Surface Pro 11 IR camera (CAMSS graph)";
       serviceConfig = {
-        type = "oneshot";
-        remainAfterExit = true;
-        execStart = "${sp11.faceData}/bin/surface-pro-11-ir-graph";
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${sp11.faceData}/bin/surface-pro-11-ir-graph";
       };
       unitConfig.ConditionFirmware = "device-tree-compatible(microsoft,denali-oled)";
     };
