@@ -97,9 +97,10 @@ in
         Type = "dbus";
         BusName = "org.facelock.Daemon";
         ExecStart = "${sp11.facelock}/bin/facelock daemon";
-        # ort (load-dynamic) dlopens the ONNX runtime by soname; point it at
-        # the store copy (the CPU execution provider is the default).
-        Environment = [ "ORT_DYLIB_PATH=${pkgs.onnxruntime}/lib/libonnxruntime.so" ];
+        # ort (load-dynamic) dlopens libonnxruntime.so.1 by soname. The daemon
+        # keeps capabilities, so it's a privileged process and refuses both
+        # ORT_DYLIB_PATH and (via AT_SECURE) LD_LIBRARY_PATH — the library must
+        # be in the linker cache, i.e. in the system profile (below).
         Restart = "on-failure";
         RestartSec = 3;
         LimitNOFILE = 1024;
@@ -157,6 +158,10 @@ in
 
     # D-Bus activation file (Exec path patched to the store in the package).
     services.dbus.packages = [ sp11.facelock ];
+
+    # on the system profile so ld.so.cache resolves libonnxruntime.so.1 for
+    # the privileged daemon (see the serviceConfig comment above).
+    environment.systemPackages = [ pkgs.onnxruntime ];
 
     # ── IR camera path ──────────────────────────────────────────────
     services.udev.packages = [ sp11.faceData ]; # 70-surface-pro-11-ir.rules
