@@ -57,6 +57,7 @@ in
       enable = true;
       alsa.enable = true;
       pulse.enable = true;
+      wireplumber.extraConfig."51-sp11-speakers".source = ./files/51-sp11-speakers.conf;
     } // lib.optionalAttrs cfg.loudFilterChain {
       configPackages = [ sp11PipewireConfig ];
     };
@@ -72,7 +73,5 @@ in
       pipewire-pulse.serviceConfig.Environment = [ "ALSA_CONFIG_UCM2=${ucm}/share/alsa/ucm2" ];
       wireplumber.serviceConfig.Environment = [ "ALSA_CONFIG_UCM2=${ucm}/share/alsa/ucm2" ];
     };
-
-    services.pipewire.wireplumber.extraConfig."51-sp11-speakers".source = ./files/51-sp11-speakers.conf;
   };
 }
