@@ -11,7 +11,8 @@
 # - The raw sink gets the Windows Dolby tuning behind a PipeWire filter chain
 #   (LSP LV2 plugins: EQ + gain + crossover + multiband limiter + thermal
 #   compressor); the raw node is hidden from pickers but kept at unity gain
-#   behind the chain's limiters.
+#   behind the chain's limiters. The nixpkgs pipewire module wires LV2_PATH
+#   for us from the config package's passthru.requiredLv2Packages.
 {
   config,
   lib,
@@ -21,10 +22,16 @@
 let
   cfg = config.hardware.surfacePro11.audio;
   inherit (pkgs.sp11) ucm;
-  envVars = [
-    "ALSA_CONFIG_UCM2=${ucm}/share/alsa/ucm2"
-  ]
-    ++ lib.optionals cfg.loudFilterChain [ "LV2_PATH=${pkgs.lsp-plugins}/lib/lv2" ];
+
+  # The Dolby-derived filter chain (self-contained: loads
+  # libpipewire-module-filter-chain itself, flags=nofail, so a broken chain
+  # can't take PipeWire down).
+  sp11PipewireConfig = pkgs.runCommand "sp11-pipewire-config" {
+    passthru.requiredLv2Packages = [ pkgs.lsp-plugins ];
+  } ''
+    mkdir -p $out/share/pipewire/pipewire.conf.d
+    cp ${./files/50-sp11-speakers.conf} $out/share/pipewire/pipewire.conf.d/50-sp11-speakers.conf
+  '';
 in
 {
   imports = [ ./hardware.nix ];
@@ -50,38 +57,22 @@ in
       enable = true;
       alsa.enable = true;
       pulse.enable = true;
+    } // lib.optionalAttrs cfg.loudFilterChain {
+      configPackages = [ sp11PipewireConfig ];
     };
 
     # ALSA_CONFIG_UCM2 replaces the entire ucm2 search path, so pipewire /
     # wireplumber / any alsa-lib consumer must see it. environment.sessionVariables
     # covers interactive + PAM login sessions; the explicit serviceConfig.Environment
     # is the belt-and-braces for the systemd user manager's units.
-    environment.sessionVariables = {
-      ALSA_CONFIG_UCM2 = "${ucm}/share/alsa/ucm2";
-    }
-      // lib.optionalAttrs cfg.loudFilterChain {
-        LV2_PATH = "${pkgs.lsp-plugins}/lib/lv2";
-      };
+    environment.sessionVariables.ALSA_CONFIG_UCM2 = "${ucm}/share/alsa/ucm2";
 
     systemd.user.services = {
-      pipewire.serviceConfig.Environment = envVars;
-      pipewire-pulse.serviceConfig.Environment = envVars;
-      wireplumber.serviceConfig.Environment = envVars;
-    };
-
-    # Arbitrary pipewire.conf.d drops go via environment.etc (extraConfig only
-    # accepts the canonical filenames: pipewire.conf, client.conf, … — the
-    # module itself writes its generated files there too). The user pipewire
-    # instance reads /etc/pipewire/pipewire.conf.d/. Self-contained conf:
-    # loads libpipewire-module-filter-chain itself (flags=nofail, so a broken
-    # chain can't take PipeWire down) and builds the Dolby-derived graph.
-    environment.etc = lib.optionalAttrs cfg.loudFilterChain {
-      "pipewire/pipewire.conf.d/50-sp11-speakers.conf".source = ./files/50-sp11-speakers.conf;
+      pipewire.serviceConfig.Environment = [ "ALSA_CONFIG_UCM2=${ucm}/share/alsa/ucm2" ];
+      pipewire-pulse.serviceConfig.Environment = [ "ALSA_CONFIG_UCM2=${ucm}/share/alsa/ucm2" ];
+      wireplumber.serviceConfig.Environment = [ "ALSA_CONFIG_UCM2=${ucm}/share/alsa/ucm2" ];
     };
 
     services.pipewire.wireplumber.extraConfig."51-sp11-speakers".source = ./files/51-sp11-speakers.conf;
-
-    # lsp-plugins must be a gc root for LV2_PATH to survive.
-    environment.systemPackages = lib.optionals cfg.loudFilterChain [ pkgs.lsp-plugins ];
   };
 }
