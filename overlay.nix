@@ -222,8 +222,17 @@ in
       installPhase = ''
         runHook preInstall
 
-        release=target/$CARGO_BUILD_TARGET/release
-        test -f $release/facelock || release=target/release
+        release=
+        for d in target/*/release target/release; do
+          test -f "$d/facelock" && release=$d && break
+        done
+        test -n "$release" || {
+          echo "no facelock binary under target/; dumping state:" >&2
+          ls -la target/ >&2 || true
+          find target -maxdepth 3 -name facelock >&2 || true
+          env | grep -iE 'cargo|target' >&2 || true
+          exit 1
+        }
 
         install -Dm755 $release/facelock $out/bin/facelock
         install -Dm755 $release/facelock-polkit-agent $out/bin/facelock-polkit-agent
