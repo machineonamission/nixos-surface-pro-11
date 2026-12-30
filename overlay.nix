@@ -311,16 +311,18 @@ in
           nativeBuildInputs = [ final.patchelf ];
         }
         ''
-          mkdir -p $out
-          cp -L ${final.onnxruntime}/lib/libonnxruntime.so.1 $out/libonnxruntime.so.1
-          cp -L ${final.onnxruntime}/lib/libonnxruntime_providers_shared.so $out/
-          cp -L $(find ${final.protobuf.lib}/lib -name 'libprotobuf-lite.so.*.*.*' -type f) $out/
-          cp -L ${final.stdenv.cc.cc.lib}/lib/libstdc++.so.6 $out/
-          cp -L ${final.stdenv.cc.cc.lib}/lib/libgcc_s.so.1 $out/
-          # $ORIGIN only (the gate's sole allowance); libstdc++ needs it to find
-          # libgcc_s here since its own RUNPATH is gone with the plain copy.
+              mkdir -p $out
+              cp -L ${final.onnxruntime}/lib/libonnxruntime.so.1 $out/libonnxruntime.so.1
+              cp -L ${final.onnxruntime}/lib/libonnxruntime_providers_shared.so $out/
+              cp -L $(find ${final.protobuf.lib}/lib -name 'libprotobuf-lite.so.*.*.*' -type f) $out/
+              cp -L ${final.stdenv.cc.cc.lib}/lib/libstdc++.so.6 $out/
+              cp -L ${final.stdenv.cc.cc.lib}/lib/libgcc_s.so.1 $out/
+              # $ORIGIN only (the gate's sole allowance); libstdc++ needs it to find
+              # libgcc_s here since its own RUNPATH is gone with the plain copy.
+              # cp -L keeps the source's read-only mode; patchelf needs write.
+          chmod u+w $out/*
           patchelf --set-rpath '$ORIGIN' $out/libonnxruntime.so.1 $out/libstdc++.so.6
-          chmod 0555 $out/*
+              chmod 0555 $out/*
         '';
 
     # IR camera glue: stable node symlink rule, CAMSS graph wiring (needs
