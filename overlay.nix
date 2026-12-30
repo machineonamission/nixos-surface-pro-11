@@ -198,11 +198,13 @@ in
         final.makeWrapper
         final.gettext # msgfmt for the locale catalogs
         final.pkg-config
+        final.clang # libclang for v4l2-sys-mit's bindgen
       ];
 
       buildInputs = [
         final.libxkbcommon # workspace dep (lock-screen key grabbing)
         final.aws-lc # aws-lc-sys links this (rustls default crypto backend)
+        final.linuxHeaders # bindgen: linux/videodev2.h for v4l2-sys-mit
       ];
 
       meta.mainProgram = "facelock";
