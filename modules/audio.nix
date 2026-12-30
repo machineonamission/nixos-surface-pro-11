@@ -32,6 +32,16 @@ let
     mkdir -p $out/share/pipewire/pipewire.conf.d
     cp ${./files/50-sp11-speakers.conf} $out/share/pipewire/pipewire.conf.d/50-sp11-speakers.conf
   '';
+
+  # WirePlumber rules (hide raw sink + unity route volume). NOTE:
+  # wireplumber.extraConfig is a conf-VALUE attrset — its entries are
+  # serialized as `key = value` conf text; .source/.text are NOT special here
+  # (verified: the module writes `text = "..."` verbatim), so raw conf files
+  # go in through configPackages instead.
+  sp11WireplumberConfig = pkgs.runCommand "sp11-wireplumber-config" { } ''
+    mkdir -p $out/share/wireplumber/wireplumber.conf.d
+    cp ${./files/51-sp11-speakers.conf} $out/share/wireplumber/wireplumber.conf.d/51-sp11-speakers.conf
+  '';
 in
 {
   imports = [ ./hardware.nix ];
@@ -63,6 +73,7 @@ in
       wireplumber.extraConfig."51-sp11-speakers".text = builtins.readFile ./files/51-sp11-speakers.conf;
     } // lib.optionalAttrs cfg.loudFilterChain {
       configPackages = [ sp11PipewireConfig ];
+      wireplumber.configPackages = [ sp11WireplumberConfig ];
     };
 
     # ALSA_CONFIG_UCM2 replaces the entire ucm2 search path, so pipewire /
