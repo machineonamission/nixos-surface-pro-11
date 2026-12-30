@@ -159,5 +159,142 @@ in
       }
       EOF
     '';
+
+    # ── Face unlock ─────────────────────────────────────────────────
+    #
+    # facelock (tyvsmith) + the three turbineBMW out-of-tree patches, vendored
+    # under modules/facelock/ (shas match the Arch PKGBUILD). No `tpm` feature:
+    # the Surface has no TPM under Linux and the keyfile backend is what the
+    # SP11 module uses. The daemon dlopens libonnxruntime at runtime
+    # (ort load-dynamic), so ONNXRUNTIME env is wired in the NixOS module.
+    facelock = final.rustPlatform.buildRustPackage {
+      pname = "facelock";
+      version = "0.2.1-r153";
+
+      src = final.fetchFromGitHub {
+        owner = "tyvsmith";
+        repo = "facelock";
+        rev = "82307d0cb77e557d12a7b4a1987f3093b9f58a49";
+        hash = final.lib.fakeHash;
+      };
+
+      patches = [
+        ./modules/facelock/0001-camera-read-the-platform-identity-of-a-symlinked-device.patch
+        ./modules/facelock/0002-daemon-keep-the-camera-off-from-PrepareForSleep-until-resume.patch
+        ./modules/facelock/0003-daemon-interrogate-a-late-camera-before-the-next-authentication.patch
+      ];
+
+      cargoHash = final.lib.fakeHash;
+
+      # Upstream runs the workspace test suite in CI; it needs a camera and is
+      # slow, skip on the tablet build.
+      doCheck = false;
+
+      nativeBuildInputs = [
+        final.makeWrapper
+        final.gettext # msgfmt for the locale catalogs
+      ];
+
+      buildInputs = [
+        final.libxkbcommon # workspace dep (lock-screen key grabbing)
+      ];
+
+      meta.mainProgram = "facelock";
+
+      # rustPlatform already built the workspace; install like the Arch package.
+      installPhase = ''
+        runHook preInstall
+
+        install -Dm755 target/release/facelock $out/bin/facelock
+        install -Dm755 target/release/facelock-polkit-agent $out/bin/facelock-polkit-agent
+        install -Dm755 target/release/libpam_facelock.so $out/lib/security/pam_facelock.so
+
+        # config template + quirks database (modules write /etc declaratively;
+        # these are the factory copies).
+        install -Dm644 config/facelock.toml $out/share/facelock/config.toml
+        install -Dm644 -t $out/share/facelock/quirks.d config/quirks.d/*.toml
+
+        bash scripts/install-locale-catalogs.sh $out/share/locale
+
+        install -Dm644 systemd/facelock-daemon.service $out/lib/systemd/system/facelock-daemon.service
+
+        # D-Bus policy + activation file. The activation Exec= must point at
+        # the store (there is no /usr/bin on NixOS).
+        install -Dm644 dbus/org.facelock.Daemon.conf $out/share/dbus-1/system.d/org.facelock.Daemon.conf
+        install -Dm644 dbus/org.facelock.Daemon.service $out/share/dbus-1/system-services/org.facelock.Daemon.service
+        substituteInPlace $out/share/dbus-1/system-services/org.facelock.Daemon.service \
+          --replace-fail /usr/bin/facelock $out/bin/facelock
+
+        install -Dm644 dist/facelock.tmpfiles $out/lib/tmpfiles.d/facelock.conf
+
+        install -Dm644 LICENSE-MIT $out/share/licenses/$pname/LICENSE-MIT
+        install -Dm644 LICENSE-APACHE $out/share/licenses/$pname/LICENSE-APACHE
+
+        runHook postInstall
+      '';
+    };
+
+    # The two non-optional models of `facelock setup --models standard`
+    # (models/manifest.toml in the facelock repo; sha256s from the same file,
+    # re-verified by the daemon at every startup).
+    facelockModels = final.stdenvNoCC.mkDerivation {
+      pname = "facelock-models";
+      version = "assets";
+      srcs = [
+        (final.fetchurl {
+          url = "https://github.com/tyvsmith/facelock/releases/download/assets/scrfd_2.5g_bnkps.onnx";
+          hash = "sha256-vCS8NJmRSBw8p5PPiTBnIxYsKAy1gMWl5J3zdg31ws4=";
+        })
+        (final.fetchurl {
+          url = "https://github.com/tyvsmith/facelock/releases/download/assets/w600k_r50.onnx";
+          hash = "sha256-TAY0HDPNyp+GeB2rDoKfiK1bZL6futnrq8nr7fxhnkM=";
+        })
+      ];
+      dontUnpack = true;
+      installPhase = ''
+        mkdir -p $out/models
+        cp ${
+          final.fetchurl {
+            url = "https://github.com/tyvsmith/facelock/releases/download/assets/scrfd_2.5g_bnkps.onnx";
+            hash = "sha256-vCS8NJmRSBw8p5PPiTBnIxYsKAy1gMWl5J3zdg31ws4=";
+          }
+        } $out/models/scrfd_2.5g_bnkps.onnx
+        cp ${
+          final.fetchurl {
+            url = "https://github.com/tyvsmith/facelock/releases/download/assets/w600k_r50.onnx";
+            hash = "sha256-TAY0HDPNyp+GeB2rDoKfiK1bZL6futnrq8nr7fxhnkM=";
+          }
+        } $out/models/w600k_r50.onnx
+      '';
+    };
+
+    # IR camera glue: stable node symlink rule, CAMSS graph wiring (needs
+    # media-ctl + v4l2-ctl), and the facelock platform quirk. The udev rule's
+    # SYSTEMD_WANTS and the PAM lane both drive the same wrapped script.
+    faceData =
+      let
+        irGraph = final.runCommand "surface-pro-11-ir-graph" { } ''
+          mkdir -p $out/bin
+          substitute ${./modules/facelock/surface-pro-11-ir-graph} $out/bin/surface-pro-11-ir-graph \
+            --replace-fail '#!/bin/sh' '#!${final.bash}/bin/sh'
+          chmod +x $out/bin/surface-pro-11-ir-graph
+        '';
+      in
+      final.symlinkJoin {
+        name = "surface-pro-11-face-data";
+        paths = [
+          irGraph
+          final.v4l_utils
+        ];
+        nativeBuildInputs = [ final.makeWrapper ];
+        postBuild = ''
+          wrapProgram $out/bin/surface-pro-11-ir-graph --prefix PATH : ${
+            final.lib.makeBinPath [ final.v4l_utils ]
+          }
+          mkdir -p $out/lib/udev/rules.d $out/share/facelock/quirks.d
+          cp ${./modules/facelock/70-surface-pro-11-ir.rules} $out/lib/udev/rules.d/
+          cp ${./modules/facelock/60-surface-pro-11-ir.toml} $out/share/facelock/quirks.d/
+        '';
+      };
   };
 }

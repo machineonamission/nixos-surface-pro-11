@@ -13,13 +13,21 @@
   };
 
   outputs =
-    { self, nixpkgs, sp11-linux }:
+    {
+      self,
+      nixpkgs,
+      sp11-linux,
+    }:
     let
       systems = [
         "aarch64-linux"
         "x86_64-linux"
       ];
-      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      forAllSystems =
+        f:
+        nixpkgs.lib.genAttrs systems (
+          system: f (nixpkgs.legacyPackages.${system}.extend self.overlays.default)
+        );
     in
     {
       overlays.default = import ./overlay.nix { inherit sp11-linux; };
@@ -28,18 +36,24 @@
         imports = [
           ./modules/hardware.nix
           ./modules/audio.nix
+          ./modules/face.nix
         ];
       };
-      nixosModules.hardware = { imports = [ ./modules/hardware.nix ]; };
-      nixosModules.audio = { imports = [ ./modules/audio.nix ]; };
+      nixosModules.hardware = {
+        imports = [ ./modules/hardware.nix ];
+      };
+      nixosModules.audio = {
+        imports = [ ./modules/audio.nix ];
+      };
+      nixosModules.face = {
+        imports = [ ./modules/face.nix ];
+      };
 
       # Standalone smoke test: a minimal SP11 system (no root FS, build only).
       # firmware stays null → the module only warns.
-      packages = forAllSystems (
-        pkgs:
-        {
-          kernel = pkgs.sp11.kernel;
-        }
-      );
+      packages = forAllSystems (pkgs: {
+        kernel = pkgs.sp11.kernel;
+        facelock = pkgs.sp11.facelock;
+      });
     };
 }
