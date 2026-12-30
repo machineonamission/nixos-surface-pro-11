@@ -199,6 +199,7 @@ in
         final.gettext # msgfmt for the locale catalogs
         final.pkg-config
         final.libclang # bindgen's libclang.so lives in the lib output
+        final.patchelf # see installPhase: NEEDED preload for the ORT loader
       ];
 
       # bindgen 0.65 doesn't discover libclang in the store on its own; point
@@ -240,6 +241,17 @@ in
 
         # config template + quirks database (modules write /etc declaratively;
         # these are the factory copies).
+        # The facelock ONNX loader dlopens its gated trusted copy via
+        # /proc/self/fd/N, which makes $ORIGIN useless (it expands to
+        # /proc/self/fd); a uid-0 process rejects ORT_DYLIB_PATH; and NixOS'
+        # glibc has no ld.so.cache. But ld.so reuses ALREADY-LOADED objects to
+        # satisfy a new dlopen's NEEDED entries — so preload libstdc++ and
+        # libprotobuf-lite (the only two NEEDED of the ONNX runtime that the
+        # compiled-in glibc/xgcc fallback dirs can't resolve) at exec time.
+        # RUNPATH entries are compiled in, so AT_SECURE cannot block them.
+        patchelf --add-rpath ${final.protobuf.lib}/lib $out/bin/facelock
+        patchelf --add-needed libstdc++.so.6 --add-needed libprotobuf-lite.so.37.0.0 $out/bin/facelock
+
         install -Dm644 config/facelock.toml $out/share/facelock/config.toml
         install -Dm644 -t $out/share/facelock/quirks.d config/quirks.d/*.toml
 
@@ -298,31 +310,29 @@ in
     };
 
     # facelock only loads ONNX Runtime from fixed /usr/lib*/… roots behind a
-    # hard gate (facelock-face/src/provider.rs): real root-owned file, nlink==1,
-    # no group/world-write, RUNPATH empty or $ORIGIN only. nixpkgs'
-    # onnxruntime fails that gate (store RUNPATH, nlink 2, versioned symlink),
-    # and a privileged daemon rejects ORT_DYLIB_PATH outright. So: a fresh copy
-    # with RUNPATH rewritten to $ORIGIN, its non-glibc NEEDED deps beside it
-    # (their own store RUNPATHs resolve the rest), and the face module
-    # bind-mounting this directory onto /usr/lib/facelock.
+    # hard gate (facelock-face/src/provider.rs): real root-owned file,
+    # nlink==1, no group/world-write, RUNPATH empty or $ORIGIN only. That
+    # excludes nixpkgs store paths on three counts (auto-optimise-store makes
+    # every store file >=4 KiB nlink>=2; the store RUNPATH is foreign;
+    # versioned-SONAME symlink delivery). So deliver a plain tmpfs copy — see
+    # the face module's stage service + bind mount — with the RUNPATH
+    # rewritten to $ORIGIN. The NEEDED deps (libstdc++, libprotobuf-lite,
+    # glibc, libgcc_s) are NOT resolved from here: they are preloaded at exec
+    # via the facelock binary's own NEEDED (patchelf step in the facelock
+    # package above), and ld.so reuses loaded objects for the dlopen.
     onnxruntimeTrusted =
       final.runCommand "onnxruntime-facelock"
         {
           nativeBuildInputs = [ final.patchelf ];
         }
         ''
-              mkdir -p $out
-              cp -L ${final.onnxruntime}/lib/libonnxruntime.so.1 $out/libonnxruntime.so.1
-              cp -L ${final.onnxruntime}/lib/libonnxruntime_providers_shared.so $out/
-              cp -L $(find ${final.protobuf.lib}/lib -name 'libprotobuf-lite.so.*.*.*' -type f) $out/
-              cp -L ${final.stdenv.cc.cc.lib}/lib/libstdc++.so.6 $out/
-              cp -L ${final.stdenv.cc.cc.lib}/lib/libgcc_s.so.1 $out/
-              # $ORIGIN only (the gate's sole allowance); libstdc++ needs it to find
-              # libgcc_s here since its own RUNPATH is gone with the plain copy.
-              # cp -L keeps the source's read-only mode; patchelf needs write.
+          mkdir -p $out
+          cp -L ${final.onnxruntime}/lib/libonnxruntime.so.1 $out/libonnxruntime.so.1
+          cp -L ${final.onnxruntime}/lib/libonnxruntime_providers_shared.so $out/
+          # cp -L keeps the source's read-only mode; patchelf needs write.
           chmod u+w $out/*
-          patchelf --set-rpath '$ORIGIN' $out/libonnxruntime.so.1 $out/libstdc++.so.6
-              chmod 0555 $out/*
+          patchelf --set-rpath '$ORIGIN' $out/libonnxruntime.so.1
+          chmod 0555 $out/*
         '';
 
     # IR camera glue: stable node symlink rule, CAMSS graph wiring (needs
