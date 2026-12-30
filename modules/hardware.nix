@@ -29,7 +29,8 @@ in
       description = ''
         Package providing the non-redistributable Denali firmware blobs under
         `lib/firmware/qcom/x1e80100/microsoft/` (adsp_dtb/cdsp_dtb .mbn +
-        .dtbmbn, qcadsp8380/qccdsp8380, qcdxkmsuc8380.mbn). These are
+        .dtbmbn, qcadsp8380/qccdsp8380, qcdxkmsuc8380.mbn,
+        Denali/qcvss8380.mbn for video codec). These are
         extracted from Microsoft's Surface Pro 11 firmware updates; fetch
         them yourself (or point at a private mirror of proven-good bytes).
         `null` warns instead — the device boots but the panel/GPU/DSPs stay
@@ -46,6 +47,35 @@ in
     boot.loader.systemd-boot.enable = lib.mkDefault true;
     boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
     hardware.deviceTree.name = lib.mkDefault "qcom/x1e80100-microsoft-denali-oled.dtb";
+
+    # Hardware video decode/encode: enable the IRIS node (disabled in the SoC
+    # dtsi because its firmware is vendor-signed) and point it at the Denali
+    # qcvss8380.mbn blob. The node's compatible list falls back to
+    # "qcom,sm8550-iris", which the in-tree 7.2 iris driver matches with
+    # platform data that exactly fits the node's clocks/resets — no driver
+    # patch needed (this mirrors Dale Whinham's proven one-line DT enable on
+    # dwhinham/linux-sp11, commit cff543312f). Gated on the firmware package
+    # being supplied so firmware-less setups don't get a failing probe at boot.
+    # See docs/video-decode.md for the full analysis.
+    hardware.deviceTree.overlays = lib.optionals (cfg.firmware != null) [
+      {
+        name = "sp11-iris-video";
+        dtsText = ''
+          /dts-v1/;
+          /plugin/;
+
+          / {
+            fragment@0 {
+              target-path = "/soc@0/video-codec@aa00000";
+              __overlay__ {
+                status = "okay";
+                firmware-name = "qcom/x1e80100/microsoft/Denali/qcvss8380.mbn";
+              };
+            };
+          };
+        '';
+      }
+    ];
 
     # turbineBMW scripts/install.sh's exact cmdline (minus quiet/splash).
     # clk_ignore_unused/pd_ignore_unused are legacy from the dwhinham era and
@@ -94,7 +124,7 @@ in
       sp11.audioTopology
       sp11.ath12kBoard
     ]
-      ++ lib.optionals (cfg.firmware != null) [ cfg.firmware ];
+    ++ lib.optionals (cfg.firmware != null) [ cfg.firmware ];
 
     warnings = lib.optionals (cfg.firmware == null) [
       ''

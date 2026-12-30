@@ -18,7 +18,8 @@ let
 
   kernelConfig = final.runCommand "sp11-kernel-config" { } ''
     substitute ${sp11}/kernel/port-7.3/config $out \
-      --replace 'CONFIG_LOCALVERSION=""' 'CONFIG_LOCALVERSION="-sp11-73beta1"'
+      --replace 'CONFIG_LOCALVERSION=""' 'CONFIG_LOCALVERSION="-sp11-73beta1"' \
+      --replace '# CONFIG_VIDEO_QCOM_IRIS is not set' 'CONFIG_VIDEO_QCOM_IRIS=m'
   '';
 
   # RootFS UCM confs (user-validated against the X1E80100 AudioReach topology
