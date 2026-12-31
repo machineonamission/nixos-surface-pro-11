@@ -381,8 +381,16 @@ in
           # v4l-utils goes on the script's PATH only, NOT into paths=: joining
           # its output would also merge its lib/udev/rules.d (70-infrared.rules
           # calls /usr/bin/ir-keytable, which fails the NixOS udev check).
+          # The rest is what the script calls: a systemd unit's PATH has no awk,
+          # and without it the script can't see that the links are gone.
           wrapProgram $out/bin/surface-pro-11-ir-graph --prefix PATH : ${
-            final.lib.makeBinPath [ final.v4l-utils ]
+            final.lib.makeBinPath [
+              final.v4l-utils
+              final.coreutils
+              final.gawk
+              final.gnugrep
+              final.gnused
+            ]
           }
           mkdir -p $out/lib/udev/rules.d $out/share/facelock/quirks.d
           cp ${./modules/facelock/70-surface-pro-11-ir.rules} $out/lib/udev/rules.d/70-surface-pro-11-ir.rules
