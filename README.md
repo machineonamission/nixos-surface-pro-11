@@ -2,7 +2,8 @@
 
 NixOS support for the **Microsoft Surface Pro 11** (Snapdragon X Elite
 X1E80100, codename "Denali"): kernel, boot, firmware wiring, audio, cameras,
-video decode, IR face unlock, battery, power profiles and ambient light sensor.
+video decode, IR face unlock, battery, power profiles, ambient light sensor and
+experimental HDR.
 
 Developed and tested on one machine, an OLED X1E80100 model. The LCD
 (X1P64100) model boots a different device tree, see
@@ -42,8 +43,9 @@ All under `hardware.surfacePro11`:
 | `powerProfiles.enable` | follows `enable` | power saver / balanced / performance through power-profiles-daemon, see [Battery and power profiles](#battery-and-power-profiles) |
 | `powerProfiles.maxFrequency.{powerSaver,balanced}` | `1920000`, `2515200` | CPU frequency ceiling of those profiles, in kHz |
 | `sensors.config` | `null` | Microsoft's sensor configuration. Switches on the ambient light sensor |
+| `hdr.enable` | `false` | experimental display driver with HDR output, see [HDR](#hdr-experimental) |
 
-`nixosModules.{hardware,audio,camera,face,power,sensors}` are available
+`nixosModules.{hardware,audio,camera,face,power,sensors,hdr}` are available
 separately.
 
 ## Firmware (not redistributable)
@@ -131,6 +133,21 @@ hardware.surfacePro11.sensors.config = ./prosnscfgcrd;
 
 `monitor-sensor --light` shows the readings.
 
+## HDR (experimental)
+
+The OLED panel does HDR10, but the `msm` display driver can't switch it on yet.
+`hdr.enable` swaps in a driver with a backported patch until
+[upstream's version](https://patchwork.kernel.org/series/1182019/) lands. It
+drives the only screen, so put it in a boot entry of its own first:
+
+```nix
+specialisation.hdr.configuration.hardware.surfacePro11.hdr.enable = true;
+```
+
+Then turn HDR on in Plasma's display settings. **It doesn't work yet:** the
+picture is bright but washed out. [docs/hdr.md](docs/hdr.md) has everything
+found out so far and what to try next.
+
 ## Status
 
 Tested on hardware: boot, Wi-Fi, Bluetooth, touch + pen, speakers + mics,
@@ -141,11 +158,9 @@ light sensor.
 **Not tested on hardware yet:** enrolling and recognising a face (the daemon
 runs), suspend with the light sensor on.
 
-**Missing:** HDR, hardware camera ISP, charge limit, Flex Keyboard Bluetooth
-pairing.
+**Doesn't work yet:** HDR, see [docs/hdr.md](docs/hdr.md).
 
-The HDR attempt so far (driver patches, test scripts, results) is on the
-[`hdr` branch](https://github.com/machineonamission/nixos-surface-pro-11/tree/hdr).
+**Missing:** hardware camera ISP, charge limit, Flex Keyboard Bluetooth pairing.
 
 ### Black screen at boot, everything else running
 
@@ -165,6 +180,7 @@ obvious first step there, but nobody has tried this flake on one.
 ## Sources
 
 - [turbineBMW/surface-pro-11-linux](https://github.com/turbineBMW/surface-pro-11-linux): kernel port + userspace fixes, including the light sensor and power profiles (MIT)
+- [rafi67000/zenbook-a16-dkms](https://github.com/rafi67000/zenbook-a16-dkms) and [FixItFoundry/zenbook-a16-linux](https://github.com/FixItFoundry/zenbook-a16-linux): the HDR patch (GPL-2.0)
 - turbineBMW's [omarchy packages](https://github.com/turbineBMW/surface-pro-11-omarchy): audio tuning, face unlock
 - [dwhinham/linux-sp11](https://github.com/dwhinham/linux-sp11): IRIS device tree enablement
 - [linux-msm/audioreach-topology](https://github.com/linux-msm/audioreach-topology): sound topology

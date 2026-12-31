@@ -32,6 +32,7 @@
           ./modules/face.nix
           ./modules/power.nix
           ./modules/sensors.nix
+          ./modules/hdr.nix
         ];
       };
       nixosModules.hardware = {
@@ -51,6 +52,9 @@
       };
       nixosModules.sensors = {
         imports = [ ./modules/sensors.nix ];
+      };
+      nixosModules.hdr = {
+        imports = [ ./modules/hdr.nix ];
       };
 
       # The slow or patched builds, e.g. to push them to your own binary cache.
@@ -79,6 +83,7 @@
             hardware.surfacePro11.enable = true;
             hardware.surfacePro11.faceUnlock.enable = true;
             hardware.surfacePro11.sensors.config = "/dev/null"; # evaluated only
+            hardware.surfacePro11.hdr.enable = true;
             fileSystems."/" = {
               device = "/dev/disk/by-label/nixos";
               fsType = "xfs";
