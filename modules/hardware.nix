@@ -86,6 +86,9 @@ in
       "efi_pstore.pstore_disable=0"
       "mem_sleep_default=deep"
       "cpufreq.default_governor=schedutil"
+      # Default is 10 s, which expires around switch-root, just as udev loads
+      # the display/GPU clock drivers off the real root. See gpucc below.
+      "deferred_probe_timeout=60"
     ];
 
     boot.supportedFilesystems = [ "xfs" ];
@@ -100,9 +103,17 @@ in
     # omits tcsrcc, the PHY defers forever, and the NVMe controller never
     # enumerates. turbineBMW's ISO MODULES= and dwhinham's build.sh both load
     # tcsrcc-x1e80100 first for the same reason.
+    #
+    # gpucc is the same trap for the screen: the GPU's IOMMU (3da0000.iommu,
+    # builtin arm-smmu) waits for it, and if it isn't there before the
+    # deferred probe timeout the IOMMU fails for good with -110, adreno fails
+    # with -19, and msm takes the panel down with it: no /dev/dri/card*, black
+    # screen. Loaded from the real root it was a coin flip per boot
+    # (12.5-14 s vs a ~12.7 s timeout). turbineBMW's initcpio preloads it too.
     boot.initrd.includeDefaultModules = false;
     boot.initrd.availableKernelModules = [
       "tcsrcc_x1e80100"
+      "gpucc_x1e80100"
       "phy_qcom_qmp_pcie"
       "nvme"
       "usb_storage"
@@ -110,6 +121,7 @@ in
     ];
     boot.initrd.kernelModules = [
       "tcsrcc_x1e80100"
+      "gpucc_x1e80100"
       "phy_qcom_qmp_pcie"
     ];
 
