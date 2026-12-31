@@ -238,11 +238,16 @@ in
         where = "/usr/lib/facelock";
         type = "none";
         options = "bind";
-        # NixOS mounts default to Before=local-fs.target; the staging service
-        # is a normal service (After=sysinit.target), and sysinit is ordered
-        # after local-fs — keep the mount out of the local-fs chain to avoid
-        # the cycle. It's only a /run bind mount anyway.
-        before = [ ];
+        # systemd itself orders every mount Before=local-fs.target. The staging
+        # service is a normal one (After=sysinit.target), and sysinit comes
+        # after local-fs: a cycle. systemd breaks it by dropping some boot job;
+        # when that is systemd-tmpfiles-setup, /run/opengl-driver is missing
+        # and there is no login screen. `before = [ ]` can't undo an implicit
+        # dependency, only DefaultDependencies can. The unmount at shutdown is
+        # part of those defaults, so it's spelled out here.
+        unitConfig.DefaultDependencies = false;
+        conflicts = [ "umount.target" ];
+        before = [ "umount.target" ];
         after = [ "facelock-ort-stage.service" ];
         requires = [ "facelock-ort-stage.service" ];
         wantedBy = [ "multi-user.target" ];
