@@ -1,0 +1,46 @@
+From 7a0203e70f35c1e4dccdf233b94b0cb2b6543d6d Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?M=C2=B2?=
+ <364576921+m-machine-squared[bot]@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 02:32:23 -0600
+Subject: [PATCH] power: supply: surface_battery: Report a held battery as not
+ charging
+
+When the EC holds the battery (smart charging stops at 80%), neither the
+charging nor the discharging bit is set, but the pack still reports a rate
+of a few mW. The driver only said "Not charging" for a rate of exactly 0,
+so user space got "Unknown" and UPower showed the battery as missing.
+
+Neither bit set means neither charging nor discharging, whatever the rate.
+---
+ drivers/power/supply/surface_battery.c | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/power/supply/surface_battery.c b/drivers/power/supply/surface_battery.c
+index 1273b60..1fb507c 100644
+--- a/drivers/power/supply/surface_battery.c
++++ b/drivers/power/supply/surface_battery.c
+@@ -464,7 +464,6 @@ static const enum power_supply_property spwr_battery_props_eng[] = {
+ static int spwr_battery_prop_status(struct spwr_battery_device *bat)
+ {
+ 	u32 state = get_unaligned_le32(&bat->bst.state);
+-	u32 present_rate = get_unaligned_le32(&bat->bst.present_rate);
+ 
+ 	lockdep_assert_held(&bat->lock);
+ 
+@@ -477,10 +476,12 @@ static int spwr_battery_prop_status(struct spwr_battery_device *bat)
+ 	if (spwr_battery_is_full(bat))
+ 		return POWER_SUPPLY_STATUS_FULL;
+ 
+-	if (present_rate == 0)
+-		return POWER_SUPPLY_STATUS_NOT_CHARGING;
+-
+-	return POWER_SUPPLY_STATUS_UNKNOWN;
++	/*
++	 * Neither charging nor discharging: the EC is holding the battery, for
++	 * example at 80% with smart charging. It still reports a rate of a few
++	 * mW then, so do not wait for exactly 0 to say so.
++	 */
++	return POWER_SUPPLY_STATUS_NOT_CHARGING;
+ }
+ 
+ static int spwr_battery_prop_technology(struct spwr_battery_device *bat)

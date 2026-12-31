@@ -76,6 +76,69 @@ in
       }
     );
 
+    # One in-tree module rebuilt with extra patches, for
+    # boot.extraModulePackages: it lands in updates/, which depmod prefers
+    # over the kernel's own copy. Saves rebuilding the whole kernel for a
+    # change to one driver.
+    patchedModule =
+      {
+        kernel, # config.boot.kernelPackages.kernel
+        name,
+        dir, # e.g. "drivers/power/supply"
+        modules, # the .ko files to install from dir
+        patches,
+      }:
+      final.stdenv.mkDerivation {
+        pname = "sp11-${name}";
+        inherit (kernel) version src;
+        patches = (kernel.patches or [ ]) ++ patches;
+        postPatch = "patchShebangs scripts";
+
+        nativeBuildInputs =
+          kernel.moduleBuildDependencies
+          ++ (with final; [
+            bc
+            bison
+            flex
+            kmod
+            openssl
+            python3
+          ]);
+        hardeningDisable = [
+          "pic"
+          "format"
+        ];
+        enableParallelBuilding = true;
+
+        # Same config and symbol table as the running kernel, so the version
+        # magic matches.
+        configurePhase = ''
+          runHook preConfigure
+          build=${kernel.dev}/lib/modules/${kernel.modDirVersion}/build
+          cp ${kernel.configfile} .config
+          chmod u+w .config
+          cp $build/Module.symvers .
+          make $makeFlags -j$NIX_BUILD_CORES modules_prepare
+          runHook postConfigure
+        '';
+        makeFlags = kernel.commonMakeFlags or [ ];
+        buildPhase = ''
+          runHook preBuild
+          make $makeFlags -j$NIX_BUILD_CORES M=${dir} modules
+          runHook postBuild
+        '';
+        installPhase = ''
+          runHook preInstall
+          for ko in ${toString modules}; do
+            install -Dm444 ${dir}/$ko -t $out/lib/modules/${kernel.modDirVersion}/updates
+            test "$(modinfo -F vermagic ${dir}/$ko | cut -d' ' -f1)" = "${kernel.modDirVersion}"
+          done
+          runHook postInstall
+        '';
+
+        meta.platforms = [ "aarch64-linux" ];
+      };
+
     # AudioReach topology: without it the sound card never registers; the
     # kernel loads it by the sound node's model name. Merged upstream but
     # missed the linux-firmware v1.0.4 cut.
@@ -185,6 +248,67 @@ in
     });
     pipewire = final.pipewire.override { inherit (final.sp11) libcamera; };
     wireplumber = final.wireplumber.override { inherit (final.sp11) pipewire; };
+
+    # ── Light sensor ────────────────────────────────────────────────
+    #
+    # The colour/light sensor hangs off the ADSP, not off an I2C bus Linux can
+    # see. hexagonrpcd serves the DSP its sensor configuration, libssc reads
+    # the result, iio-sensor-proxy hands it to the desktop. Patches and pins
+    # are turbineBMW's; see modules/sensors.nix.
+
+    # The DSP generates a registry on first start and has to be able to write it.
+    hexagonrpc = final.hexagonrpc.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        "${sp11}/userspace/hexagonrpc/0001-apps-std-support-writable-sensor-registry.patch"
+      ];
+      doCheck = true;
+    });
+
+    # Reads illuminance from Microsoft's "color" sensor, because the standard
+    # "ambient_light" one only ever reports 0 here. Kept out of the top-level
+    # libssc: this mapping is wrong for every other Qualcomm device.
+    libssc = final.libssc.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        "${sp11}/userspace/libssc/0001-light-use-surface-color-sensor.patch"
+      ];
+    });
+    iioSensorProxy = final.iio-sensor-proxy.override { inherit (final.sp11) libssc; };
+
+    # ── Power profiles ──────────────────────────────────────────────
+    #
+    # The Surface EC's profiles show up under /sys/class/platform-profile, but
+    # power-profiles-daemon only looks at the ACPI path, which device tree
+    # machines don't have. The tests mock that path, so they can't pass.
+    powerProfilesDaemon = final.power-profiles-daemon.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        "${sp11}/userspace/power-profiles-daemon/0001-sp11-use-platform-profile-class.patch"
+      ];
+      mesonFlags = builtins.filter (f: !final.lib.hasPrefix "-Dtests=" f) old.mesonFlags ++ [
+        "-Dtests=false"
+      ];
+      doCheck = false;
+    });
+
+    # The EC profile alone doesn't limit the CPU, so this follows the active
+    # profile and caps the clocks (turbineBMW's rootfs script).
+    powerProfileCpufreq =
+      final.runCommand "sp11-power-profile-cpufreq"
+        {
+          nativeBuildInputs = [ final.makeWrapper ];
+          python = final.python3.withPackages (ps: [
+            ps.dbus-python
+            ps.pygobject3
+          ]);
+        }
+        ''
+          mkdir -p $out/libexec
+          substitute ${sp11}/rootfs/usr/local/libexec/sp11-power-profile-cpufreq \
+            $out/libexec/sp11-power-profile-cpufreq \
+            --replace-fail '#!/usr/bin/python3' "#!$python/bin/python3"
+          chmod +x $out/libexec/sp11-power-profile-cpufreq
+          wrapProgram $out/libexec/sp11-power-profile-cpufreq \
+            --prefix GI_TYPELIB_PATH : ${final.lib.getLib final.glib}/lib/girepository-1.0
+        '';
 
     # ── Face unlock ─────────────────────────────────────────────────
     #
