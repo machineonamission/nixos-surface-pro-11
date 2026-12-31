@@ -20,6 +20,8 @@ let
   sp11 = pkgs.sp11;
 in
 {
+  imports = [ ./hardware.nix ];
+
   options.hardware.surfacePro11.faceUnlock = {
     enable = lib.mkEnableOption "IR face unlock (facelock) on the Surface Pro 11";
   };
@@ -31,6 +33,9 @@ in
         message = "hardware.surfacePro11.faceUnlock requires hardware.surfacePro11.enable (the SP11 kernel carries the IR sensor driver)";
       }
     ];
+
+    # `sudo facelock enroll` / `facelock status`
+    environment.systemPackages = [ sp11.facelock ];
 
     # ── facelock daemon ─────────────────────────────────────────────
     # /etc copy of the config; the factory template + quirks.d live in the
@@ -99,10 +104,8 @@ in
         Type = "dbus";
         BusName = "org.facelock.Daemon";
         ExecStart = "${sp11.facelock}/bin/facelock daemon";
-        # ort (load-dynamic) dlopens libonnxruntime.so.1 by soname. The daemon
-        # keeps capabilities, so it's a privileged process and refuses both
-        # ORT_DYLIB_PATH and (via AT_SECURE) LD_LIBRARY_PATH — the library must
-        # be in the linker cache, i.e. in the system profile (below).
+        # As a privileged process it refuses ORT_DYLIB_PATH and
+        # LD_LIBRARY_PATH; ONNX Runtime comes from /usr/lib/facelock (below).
         Restart = "on-failure";
         RestartSec = 3;
         LimitNOFILE = 1024;
