@@ -36,7 +36,7 @@ All under `hardware.surfacePro11`:
 | `enable` | `false` | sp11 kernel (7.2.0-sp11-73beta1, turbineBMW's port), device tree + systemd-boot wiring, initrd modules, AudioReach topology, WCN7850 board firmware, Bluetooth address fixup, cpufreq boost, iptsd (touch + pen) |
 | `firmware` | `null` | your private package with the non-redistributable firmware. Also switches on the IRIS video codec |
 | `audio.enable` | follows `enable` | UCM profile, WirePlumber rule that keeps the speaker amps awake, rtkit |
-| `audio.loudFilterChain` | `true` | "Internal speakers" sink: EQ + limiters rebuilt from the Windows Dolby tuning, in front of the raw speaker sink |
+| `audio.loudFilterChain` | `true` | "Internal speakers" sink: EQ + limiters rebuilt from the Windows Dolby tuning, in front of the raw speaker sink; when disabled, use the raw sink at unity gain |
 | `camera.enable` | follows `enable` | front + rear cameras in PipeWire: libcamera with IMX681 support, IR sensor hidden from pickers |
 | `faceUnlock.enable` | `false` | [facelock](https://github.com/tyvsmith/facelock) on the IR camera, for the Plasma lock screen |
 | `powerProfiles.enable` | follows `enable` | power saver / balanced / performance through power-profiles-daemon, see [Battery and power profiles](#battery-and-power-profiles) |

@@ -8,11 +8,12 @@
 #   process at that tree (the env var REPLACES the ucm2 search dir).
 # - WSA884x amps fail to resume from SoundWire suspend (silent playback after
 #   idle) → the speaker node must never suspend (noSuspendConfig below).
-# - The raw sink gets the Windows Dolby tuning behind a PipeWire filter chain
-#   (LSP LV2 plugins: EQ + gain + crossover + multiband limiter + thermal
-#   compressor); the raw node is hidden from pickers but kept at unity gain
-#   behind the chain's limiters. The nixpkgs pipewire module wires LV2_PATH
-#   for us from the config package's passthru.requiredLv2Packages.
+# - The raw sink gets the Windows Dolby tuning behind an optional PipeWire
+#   filter chain (LSP LV2 plugins: EQ + gain + crossover + multiband limiter +
+#   thermal compressor). Its route is always kept at unity gain; with the chain
+#   enabled the raw node is hidden behind the chain's limiters. The nixpkgs
+#   pipewire module wires LV2_PATH for us from the config package's
+#   passthru.requiredLv2Packages.
 {
   config,
   lib,
@@ -26,16 +27,26 @@ let
   # The Dolby-derived filter chain (self-contained: loads
   # libpipewire-module-filter-chain itself, flags=nofail, so a broken chain
   # can't take PipeWire down).
-  sp11PipewireConfig = pkgs.runCommand "sp11-pipewire-config" {
-    passthru.requiredLv2Packages = [ pkgs.lsp-plugins ];
-  } ''
-    mkdir -p $out/share/pipewire/pipewire.conf.d
-    cp ${./files/50-sp11-speakers.conf} $out/share/pipewire/pipewire.conf.d/50-sp11-speakers.conf
+  sp11PipewireConfig =
+    pkgs.runCommand "sp11-pipewire-config"
+      {
+        passthru.requiredLv2Packages = [ pkgs.lsp-plugins ];
+      }
+      ''
+        mkdir -p $out/share/pipewire/pipewire.conf.d
+        cp ${./files/50-sp11-speakers.conf} $out/share/pipewire/pipewire.conf.d/50-sp11-speakers.conf
+      '';
+
+  # WirePlumber rules are installed through configPackages: wireplumber.extraConfig
+  # serializes entries as conf keys, so .source/.text would end up verbatim in
+  # the output. The raw route's unity volume is always needed, including when
+  # the optional filter chain is disabled.
+  sp11WireplumberVolumeConfig = pkgs.runCommand "sp11-wireplumber-volume-config" { } ''
+    mkdir -p $out/share/wireplumber/wireplumber.conf.d
+    cp ${./files/50-sp11-speaker-volume.conf} $out/share/wireplumber/wireplumber.conf.d/50-sp11-speaker-volume.conf
   '';
 
-  # WirePlumber rules (hide raw sink + unity route volume). Raw conf files go
-  # in through configPackages: wireplumber.extraConfig serializes its entries
-  # as conf keys, so .source/.text would end up verbatim in the output.
+  # Hide and describe the raw sink only when the filter chain is enabled.
   sp11WireplumberConfig = pkgs.runCommand "sp11-wireplumber-config" { } ''
     mkdir -p $out/share/wireplumber/wireplumber.conf.d
     cp ${./files/51-sp11-speakers.conf} $out/share/wireplumber/wireplumber.conf.d/51-sp11-speakers.conf
@@ -68,12 +79,15 @@ in
       description = "Enable the SP11 audio stack (UCM overlay + WirePlumber + filter chain).";
     };
 
-    loudFilterChain = (lib.mkEnableOption ''
-      the Windows-speaker-tuning PipeWire filter chain ("Internal speakers"
-      sink with Dolby-derived EQ + protection limiters). When off you still
-      get sound, straight from the raw hardware sink at whatever volume the
-      sink route has
-    '') // { default = true; };
+    loudFilterChain =
+      (lib.mkEnableOption ''
+        the Windows-speaker-tuning PipeWire filter chain ("Internal speakers"
+        sink with Dolby-derived EQ + protection limiters). When off you still
+        get sound, straight from the raw hardware sink at unity gain
+      '')
+      // {
+        default = true;
+      };
   };
 
   config = lib.mkIf (config.hardware.surfacePro11.enable && cfg.enable) {
@@ -81,11 +95,12 @@ in
       enable = true;
       alsa.enable = true;
       pulse.enable = true;
-      # Both or neither: the WirePlumber rules hide the raw sink, which would
-      # leave no speakers to pick without the chain in front of it.
+      # The chain and the rules that hide its raw target are both or neither.
+      # The raw route's unity-gain rule is always installed below.
       configPackages = lib.optionals cfg.loudFilterChain [ sp11PipewireConfig ];
       wireplumber.configPackages = [
         noSuspendConfig
+        sp11WireplumberVolumeConfig
       ]
       ++ lib.optionals cfg.loudFilterChain [ sp11WireplumberConfig ];
     };
