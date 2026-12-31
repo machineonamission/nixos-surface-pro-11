@@ -57,6 +57,11 @@ in
     # dwhinham/linux-sp11, commit cff543312f). Gated on the firmware package
     # being supplied so firmware-less setups don't get a failing probe at boot.
     # See docs/video-decode.md for the full analysis.
+    #
+    # The root `compatible` is NOT optional: nixpkgs' apply_overlays.py skips
+    # (build log line only, no error) every overlay whose compatible doesn't
+    # intersect the DTB's. "microsoft,denali" matches the OLED and LCD boards.
+    hardware.deviceTree.filter = lib.mkDefault "x1*-microsoft-denali*.dtb";
     hardware.deviceTree.overlays = lib.optionals (cfg.firmware != null) [
       {
         name = "sp11-iris-video";
@@ -65,6 +70,8 @@ in
           /plugin/;
 
           / {
+            compatible = "microsoft,denali";
+
             fragment@0 {
               target-path = "/soc@0/video-codec@aa00000";
               __overlay__ {
