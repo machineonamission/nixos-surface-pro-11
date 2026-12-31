@@ -32,10 +32,10 @@ in
       balanced = lib.mkOption {
         type = lib.types.ints.positive;
         default = 2515200;
-        example = 3417600;
+        example = 4012800;
         description = ''
           CPU frequency ceiling in kHz for the balanced profile. Set it to
-          3417600 (the maximum, with boost) for no ceiling. The performance
+          4012800 (the maximum, with boost) for no ceiling. The performance
           profile never has one.
         '';
       };

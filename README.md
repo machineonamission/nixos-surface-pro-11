@@ -116,7 +116,8 @@ a wrong charge level. The EC holds the battery at 80% when the tablet spends a
 lot of time plugged in (Windows' smart charging); it then shows as not charging.
 
 Power profiles set the EC's own profile and cap the CPU: 1.92 GHz for power
-saver, 2.52 GHz for balanced, none (3.42 GHz) for performance.
+saver, 2.52 GHz for balanced, none for performance (4.01 GHz, 3.42 GHz on the
+first four cores).
 
 ## Ambient light sensor
 
@@ -134,11 +135,11 @@ hardware.surfacePro11.sensors.config = ./prosnscfgcrd;
 
 Tested on hardware: boot, Wi-Fi, Bluetooth, touch + pen, speakers + mics,
 suspend, cpufreq boost, both cameras, video decode in Firefox (see
-[docs/video-decode.md](docs/video-decode.md)). The face unlock daemon and camera
-path run; recognition itself is untested on NixOS so far.
+[docs/video-decode.md](docs/video-decode.md)), battery, power profiles, ambient
+light sensor.
 
-**Built, not tested on hardware yet:** power profiles, the single battery,
-ambient light sensor.
+**Not tested on hardware yet:** enrolling and recognising a face (the daemon
+runs), suspend with the light sensor on.
 
 **Missing:** HDR, hardware camera ISP, charge limit, Flex Keyboard Bluetooth
 pairing.
