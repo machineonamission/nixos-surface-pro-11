@@ -173,7 +173,7 @@ in
         RestrictNamespaces = true;
         LockPersonality = true;
         RestrictRealtime = true;
-        RestrictSuidSgid = true;
+        RestrictSUIDSGID = true;
 
         # runuser into the user session bus needs CAP_SETUID/CAP_SETGID ambient;
         # CAP_CHOWN (bounding only) covers the startup state-layout reconcile.
