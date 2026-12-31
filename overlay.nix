@@ -161,6 +161,31 @@ in
       EOF
     '';
 
+    # ── Cameras ─────────────────────────────────────────────────────
+    #
+    # Stock libcamera already streams both cameras (simple pipeline handler +
+    # software ISP) but doesn't know the front IMX681: no sensor delays, no
+    # gain model, no tuning file, so auto-exposure guesses. These are
+    # turbineBMW's three patches; the third only adds the tuning file under
+    # the pre-0.8 path (ipa/simple → ipa/softisp), so it's installed by hand.
+    #
+    # Deliberately NOT an override of the top-level `libcamera`/`pipewire`:
+    # that would rebuild every pipewire dependent (all of Plasma). Only the
+    # two daemons that open cameras use these, see modules/camera.nix.
+    libcamera = final.libcamera.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        "${sp11}/userspace/libcamera/0001-libcamera-camera_sensor_properties-Add-IMX681.patch"
+        "${sp11}/userspace/libcamera/0002-libipa-camera_sensor_helper-Add-IMX681.patch"
+      ];
+      postPatch = (old.postPatch or "") + ''
+        cp ${sp11}/rootfs/usr/share/libcamera/ipa/simple/imx681.yaml src/ipa/softisp/data/
+        substituteInPlace src/ipa/softisp/data/meson.build \
+          --replace-fail "'uncalibrated.yaml'," "'imx681.yaml', 'uncalibrated.yaml',"
+      '';
+    });
+    pipewire = final.pipewire.override { inherit (final.sp11) libcamera; };
+    wireplumber = final.wireplumber.override { inherit (final.sp11) pipewire; };
+
     # ── Face unlock ─────────────────────────────────────────────────
     #
     # facelock (tyvsmith) + the three turbineBMW out-of-tree patches, vendored

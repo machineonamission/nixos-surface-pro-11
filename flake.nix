@@ -36,6 +36,7 @@
         imports = [
           ./modules/hardware.nix
           ./modules/audio.nix
+          ./modules/camera.nix
           ./modules/face.nix
         ];
       };
@@ -44,6 +45,9 @@
       };
       nixosModules.audio = {
         imports = [ ./modules/audio.nix ];
+      };
+      nixosModules.camera = {
+        imports = [ ./modules/camera.nix ];
       };
       nixosModules.face = {
         imports = [ ./modules/face.nix ];
