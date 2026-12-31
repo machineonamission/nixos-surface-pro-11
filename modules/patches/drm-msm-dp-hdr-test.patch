@@ -1,0 +1,259 @@
+From e75c8612623c2f1b6479e2f71581254c8e4e0a2d Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?M=C2=B2?=
+ <364576921+m-machine-squared[bot]@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 03:30:52 -0600
+Subject: [PATCH] drm/msm/dp: debugfs switches for HDR experiments
+
+Not for everyday use. Adds dp_hdr_test for eDP (root only), which takes one
+command per write:
+
+  r <addr> <len>    pick panel registers (DPCD, hex), read the file to get them
+  w <addr> <val>    write one panel register (hex)
+  vsc <0|1>         send VSC SDPs despite the quirk, from the next modeset on
+  resend <n>        flush the SDPs again on n frames after a modeset
+
+dp_color shows the state of these and MAINLINK_CTRL as well.
+---
+ drivers/gpu/drm/msm/dp/dp_debug.c   | 86 +++++++++++++++++++++++++++++
+ drivers/gpu/drm/msm/dp/dp_display.c | 10 ++++
+ drivers/gpu/drm/msm/dp/dp_panel.c   | 27 ++++++++-
+ drivers/gpu/drm/msm/dp/dp_panel.h   |  7 +++
+ 4 files changed, 128 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dp/dp_debug.c b/drivers/gpu/drm/msm/dp/dp_debug.c
+index 05ec17e..9d02ca7 100644
+--- a/drivers/gpu/drm/msm/dp/dp_debug.c
++++ b/drivers/gpu/drm/msm/dp/dp_debug.c
+@@ -22,6 +22,8 @@ struct msm_dp_debug_private {
+ 	struct msm_dp_link *link;
+ 	struct msm_dp_panel *panel;
+ 	struct drm_connector *connector;
++	u32 dpcd_addr;
++	u32 dpcd_len;
+ };
+ 
+ static int msm_dp_debug_show(struct seq_file *seq, void *p)
+@@ -208,6 +210,86 @@ static int msm_dp_color_show(struct seq_file *seq, void *p)
+ }
+ DEFINE_SHOW_ATTRIBUTE(msm_dp_color);
+ 
++/*
++ * HDR test driver only. Commands:
++ *   r <addr> <len>   pick the DPCD range that reading this file shows (hex)
++ *   w <addr> <val>   write one DPCD byte (hex)
++ *   vsc <0|1>        send VSC SDPs despite the panel quirk, from the next modeset
++ *   resend <n>       flush the SDPs again on the n frames after a modeset
++ */
++static int msm_dp_test_show(struct seq_file *seq, void *p)
++{
++	struct msm_dp_debug_private *debug = seq->private;
++	u32 off;
++	u8 buf[16];
++
++	for (off = 0; off < debug->dpcd_len; off += sizeof(buf)) {
++		size_t len = min_t(size_t, sizeof(buf), debug->dpcd_len - off);
++		ssize_t ret = msm_dp_panel_test_dpcd(debug->panel, debug->dpcd_addr + off,
++						     buf, len, false);
++
++		if (ret == len)
++			seq_printf(seq, "%05x: %*ph\n", debug->dpcd_addr + off, (int)len, buf);
++		else
++			seq_printf(seq, "%05x: error %zd\n", debug->dpcd_addr + off, ret);
++	}
++
++	return 0;
++}
++
++static int msm_dp_test_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, msm_dp_test_show, inode->i_private);
++}
++
++static ssize_t msm_dp_test_write(struct file *file, const char __user *ubuf,
++				 size_t len, loff_t *offp)
++{
++	struct msm_dp_debug_private *debug = ((struct seq_file *)file->private_data)->private;
++	char cmd[48];
++	u32 a, b;
++	u8 val;
++
++	if (!len || len >= sizeof(cmd))
++		return -EINVAL;
++	if (copy_from_user(cmd, ubuf, len))
++		return -EFAULT;
++	cmd[len] = '\0';
++
++	if (sscanf(cmd, "r %x %x", &a, &b) == 2) {
++		if (b > 0x400)
++			return -EINVAL;
++		debug->dpcd_addr = a;
++		debug->dpcd_len = b;
++	} else if (sscanf(cmd, "w %x %x", &a, &b) == 2) {
++		ssize_t ret;
++
++		if (b > 0xff)
++			return -EINVAL;
++		val = b;
++		ret = msm_dp_panel_test_dpcd(debug->panel, a, &val, 1, true);
++		if (ret != 1)
++			return ret < 0 ? ret : -EIO;
++	} else if (sscanf(cmd, "vsc %u", &a) == 1) {
++		debug->panel->test_force_vsc = a;
++	} else if (sscanf(cmd, "resend %u", &a) == 1) {
++		debug->panel->test_resend = a;
++	} else {
++		return -EINVAL;
++	}
++
++	return len;
++}
++
++static const struct file_operations msm_dp_test_fops = {
++	.owner = THIS_MODULE,
++	.open = msm_dp_test_open,
++	.read = seq_read,
++	.llseek = seq_lseek,
++	.release = single_release,
++	.write = msm_dp_test_write,
++};
++
+ int msm_dp_debug_init(struct device *dev, struct msm_dp_panel *panel,
+ 		  struct msm_dp_link *link,
+ 		  struct drm_connector *connector,
+@@ -233,6 +315,10 @@ int msm_dp_debug_init(struct device *dev, struct msm_dp_panel *panel,
+ 	debugfs_create_file("dp_color", 0444, root,
+ 			debug, &msm_dp_color_fops);
+ 
++	if (is_edp)
++		debugfs_create_file("dp_hdr_test", 0600, root,
++				    debug, &msm_dp_test_fops);
++
+ 	if (!is_edp) {
+ 		debugfs_create_file("dp_test_active", 0444,
+ 				    root,
+diff --git a/drivers/gpu/drm/msm/dp/dp_display.c b/drivers/gpu/drm/msm/dp/dp_display.c
+index 953a904..18adb0b 100644
+--- a/drivers/gpu/drm/msm/dp/dp_display.c
++++ b/drivers/gpu/drm/msm/dp/dp_display.c
+@@ -1396,6 +1396,16 @@ void msm_dp_atomic_update(struct msm_dp *msm_dp_display, struct drm_atomic_commi
+  */
+ bool msm_dp_take_sdp_flush(struct msm_dp *msm_dp_display)
+ {
++	struct msm_dp_panel *panel =
++		container_of(msm_dp_display, struct msm_dp_display_private, msm_dp_display)->panel;
++
++	if (panel && panel->test_resend_left) {
++		panel->test_resend_left--;
++		panel->test_resent++;
++		WRITE_ONCE(msm_dp_display->sdp_flush_pending, false);
++		return true;
++	}
++
+ 	if (!READ_ONCE(msm_dp_display->sdp_flush_pending))
+ 		return false;
+ 
+diff --git a/drivers/gpu/drm/msm/dp/dp_panel.c b/drivers/gpu/drm/msm/dp/dp_panel.c
+index afa1345..451668b 100644
+--- a/drivers/gpu/drm/msm/dp/dp_panel.c
++++ b/drivers/gpu/drm/msm/dp/dp_panel.c
+@@ -30,6 +30,7 @@ struct msm_dp_panel_sdp_readback {
+ 	u32 sdp_cfg;
+ 	u32 sdp_cfg2;
+ 	u32 misc1_misc0;
++	u32 mainlink_ctrl;
+ 	u32 generic0[MSM_DP_SDP_REGS];
+ 	u32 generic2[MSM_DP_SDP_REGS];
+ };
+@@ -318,7 +319,8 @@ int msm_dp_panel_read_sink_caps(struct msm_dp_panel *msm_dp_panel,
+ 
+ 	drm_edid_connector_update(connector, msm_dp_panel->drm_edid);
+ 
+-	if (msm_dp_panel_vsc_sdp_broken(msm_dp_panel->drm_edid)) {
++	if (!msm_dp_panel->test_force_vsc &&
++	    msm_dp_panel_vsc_sdp_broken(msm_dp_panel->drm_edid)) {
+ 		drm_dbg_dp(panel->drm_dev, "panel can't take a VSC SDP, not sending any\n");
+ 		msm_dp_panel->vsc_sdp_supported = false;
+ 	}
+@@ -565,6 +567,7 @@ static void msm_dp_panel_snapshot_sdps(struct msm_dp_panel_private *panel)
+ 	rb->sdp_cfg = msm_dp_read_link(panel, MMSS_DP_SDP_CFG);
+ 	rb->sdp_cfg2 = msm_dp_read_link(panel, MMSS_DP_SDP_CFG2);
+ 	rb->misc1_misc0 = msm_dp_read_link(panel, REG_DP_MISC1_MISC0);
++	rb->mainlink_ctrl = msm_dp_read_link(panel, REG_DP_MAINLINK_CTRL);
+ 	for (i = 0; i < MSM_DP_SDP_REGS; i++) {
+ 		rb->generic0[i] = msm_dp_read_link(panel, MMSS_DP_GENERIC0_0 + 4 * i);
+ 		rb->generic2[i] = msm_dp_read_link(panel, MMSS_DP_GENERIC2_0 + 4 * i);
+@@ -878,16 +881,32 @@ void msm_dp_panel_color_show(struct msm_dp_panel *msm_dp_panel, struct seq_file
+ 			   (int)sizeof(color->hdr_sdp.sdp_header), &color->hdr_sdp.sdp_header,
+ 			   (int)sizeof(color->hdr_sdp.db), color->hdr_sdp.db);
+ 
++	seq_printf(s, "test: force_vsc %d resend %u left %u resent %u\n",
++		   msm_dp_panel->test_force_vsc, msm_dp_panel->test_resend,
++		   msm_dp_panel->test_resend_left, msm_dp_panel->test_resent);
++
+ 	if (!rb->valid)
+ 		return;
+ 
+ 	seq_puts(s, "registers as last programmed:\n");
++	seq_printf(s, "  MAINLINK_CTRL: 0x%08x\n", rb->mainlink_ctrl);
+ 	seq_printf(s, "  SDP_CFG: 0x%08x\n  SDP_CFG2: 0x%08x\n  MISC1_MISC0: 0x%08x\n",
+ 		   rb->sdp_cfg, rb->sdp_cfg2, rb->misc1_misc0);
+ 	seq_printf(s, "  GENERIC0: %*ph\n", (int)sizeof(rb->generic0), rb->generic0);
+ 	seq_printf(s, "  GENERIC2: %*ph\n", (int)sizeof(rb->generic2), rb->generic2);
+ }
+ 
++ssize_t msm_dp_panel_test_dpcd(struct msm_dp_panel *msm_dp_panel, u32 addr,
++			       void *buf, size_t len, bool write)
++{
++	struct msm_dp_panel_private *panel =
++		container_of(msm_dp_panel, struct msm_dp_panel_private, msm_dp_panel);
++
++	if (write)
++		return drm_dp_dpcd_write(panel->aux, addr, buf, len);
++	return drm_dp_dpcd_read(panel->aux, addr, buf, len);
++}
++
+ static int msm_dp_panel_setup_vsc_sdp(struct msm_dp_panel *msm_dp_panel)
+ {
+ 	struct msm_dp_display_mode *msm_dp_mode;
+@@ -1012,8 +1031,12 @@ int msm_dp_panel_timing_cfg(struct msm_dp_panel *msm_dp_panel, bool wide_bus_en)
+ 	if (msm_dp_panel->color.hdr_sdp_valid)
+ 		msm_dp_panel_enable_hdr_sdp(panel);
+ 
+-	if (msm_dp_panel_sends_sdp(msm_dp_panel))
++	msm_dp_panel->test_resent = 0;
++	msm_dp_panel->test_resend_left = 0;
++	if (msm_dp_panel_sends_sdp(msm_dp_panel)) {
++		msm_dp_panel->test_resend_left = msm_dp_panel->test_resend;
+ 		msm_dp_panel_log_sdps(panel);
++	}
+ 
+ 	panel->panel_on = true;
+ 
+diff --git a/drivers/gpu/drm/msm/dp/dp_panel.h b/drivers/gpu/drm/msm/dp/dp_panel.h
+index 0719947..2ebdb2e 100644
+--- a/drivers/gpu/drm/msm/dp/dp_panel.h
++++ b/drivers/gpu/drm/msm/dp/dp_panel.h
+@@ -56,6 +56,11 @@ struct msm_dp_panel {
+ 	struct msm_dp_panel_psr psr_cap;
+ 	bool video_test;
+ 	bool vsc_sdp_supported;
++	/* HDR test driver only, set through debugfs */
++	bool test_force_vsc;
++	unsigned int test_resend;
++	unsigned int test_resend_left;
++	unsigned int test_resent;
+ 	u32 hw_revision;
+ 
+ 	u32 max_bw_code;
+@@ -89,6 +94,8 @@ void msm_dp_panel_update_hdr_sdp(struct msm_dp_panel *msm_dp_panel,
+ 				 const struct drm_connector_state *conn_state);
+ void msm_dp_panel_disable_sdps(struct msm_dp_panel *msm_dp_panel);
+ void msm_dp_panel_color_show(struct msm_dp_panel *msm_dp_panel, struct seq_file *s);
++ssize_t msm_dp_panel_test_dpcd(struct msm_dp_panel *msm_dp_panel, u32 addr,
++			       void *buf, size_t len, bool write);
+ 
+ /**
+  * is_link_rate_valid() - validates the link rate
+-- 
+2.56.1
+

@@ -1,0 +1,71 @@
+From 98afa46692d66bdbd9c765316472eee1559c5664 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?M=C2=B2?=
+ <364576921+m-machine-squared[bot]@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 03:18:54 -0600
+Subject: [PATCH] drm/msm/dp: don't send a VSC SDP to the Surface Pro 11's OLED
+ panel
+
+The Samsung ATNA30DW01-1 (SDC 0x4195) says it takes colorimetry in a VSC SDP,
+but goes black as soon as the stream is set up to carry one:
+
+  Colorspace=BT2020_RGB + HDR_OUTPUT_METADATA    black
+  Colorspace=BT2020_RGB                          black
+  HDR_OUTPUT_METADATA                            picture, bright but washed out
+
+The washed out picture means the panel probably isn't in HDR mode either, so
+this gets the picture back but may only hide the real problem.
+
+So treat the panel as not supporting VSC SDPs. Colorspace can still be set,
+compositors need it to offer HDR, but it isn't signalled to the panel.
+
+amdgpu does the same for two other Samsung OLED panels (SDC 0x4154 and
+0x4171), see disable_colorimetry in apply_edid_quirks().
+---
+ drivers/gpu/drm/msm/dp/dp_panel.c | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/dp/dp_panel.c b/drivers/gpu/drm/msm/dp/dp_panel.c
+index 9c43c41..afa1345 100644
+--- a/drivers/gpu/drm/msm/dp/dp_panel.c
++++ b/drivers/gpu/drm/msm/dp/dp_panel.c
+@@ -251,6 +251,25 @@ static u32 msm_dp_panel_get_supported_bpp(struct msm_dp_panel *msm_dp_panel,
+ 	return min_supported_bpp;
+ }
+ 
++/*
++ * Panels that claim to take colorimetry in a VSC SDP, but stay black while they
++ * get one. amdgpu has the same quirk for other Samsung OLED panels, see
++ * apply_edid_quirks().
++ */
++static bool msm_dp_panel_vsc_sdp_broken(const struct drm_edid *drm_edid)
++{
++	if (!drm_edid)
++		return false;
++
++	switch (drm_edid_get_panel_id(drm_edid)) {
++	/* ATNA30DW01-1, Surface Pro 11 */
++	case drm_edid_encode_panel_id('S', 'D', 'C', 0x4195):
++		return true;
++	default:
++		return false;
++	}
++}
++
+ int msm_dp_panel_read_sink_caps(struct msm_dp_panel *msm_dp_panel,
+ 	struct drm_connector *connector)
+ {
+@@ -299,6 +318,11 @@ int msm_dp_panel_read_sink_caps(struct msm_dp_panel *msm_dp_panel,
+ 
+ 	drm_edid_connector_update(connector, msm_dp_panel->drm_edid);
+ 
++	if (msm_dp_panel_vsc_sdp_broken(msm_dp_panel->drm_edid)) {
++		drm_dbg_dp(panel->drm_dev, "panel can't take a VSC SDP, not sending any\n");
++		msm_dp_panel->vsc_sdp_supported = false;
++	}
++
+ 	if (!msm_dp_panel->drm_edid) {
+ 		DRM_ERROR("panel edid read failed\n");
+ 		/* check edid read fail is due to unplug */
+-- 
+2.56.1
+

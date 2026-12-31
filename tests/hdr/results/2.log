@@ -1,0 +1,36 @@
+HDR test 2, 2026-12-31 03:26:09
+[03:26:11] SDR before: backlight=1229 bl_power=0
+crtc 111: CTM=0 GAMMA_LUT=121
+  lut[   0] in=0.000 out=0.0000 0.0000 0.0000
+  lut[   1] in=0.001 out=0.0010 0.0010 0.0010
+  lut[  64] in=0.063 out=0.0626 0.0626 0.0626
+  lut[ 128] in=0.125 out=0.1251 0.1251 0.1251
+  lut[ 256] in=0.250 out=0.2502 0.2502 0.2502
+  lut[ 512] in=0.500 out=0.5005 0.5005 0.5005
+  lut[ 768] in=0.751 out=0.7507 0.7507 0.7507
+  lut[1023] in=1.000 out=1.0000 1.0000 1.0000
+connector 43: Colorspace=0 HDR_OUTPUT_METADATA=0 link-status=0
+plane 51: 2880x1920 fourcc=AR30 modifier=0x500000000000001 crtc=2880x1920+0+0 alpha=65535 zpos=255
+
+===== Test 1: output.eDP-1.hdr.enable output.eDP-1.wcg.enable output.eDP-1.colorPowerTradeoff.preferEfficiency
+[03:26:22] Test 1: backlight=4095 bl_power=0
+crtc 111: CTM=0 GAMMA_LUT=122
+  lut[   0] in=0.000 out=0.0000 0.0000 0.0000
+  lut[   1] in=0.001 out=0.0000 0.0000 0.0000
+  lut[  64] in=0.063 out=0.1895 0.1895 0.1895
+  lut[ 128] in=0.125 out=0.2949 0.2949 0.2949
+  lut[ 256] in=0.250 out=0.4266 0.4266 0.4266
+  lut[ 512] in=0.500 out=0.5785 0.5785 0.5785
+  lut[ 768] in=0.751 out=0.6733 0.6733 0.6733
+  lut[1023] in=1.000 out=0.7417 0.7417 0.7417
+connector 43: Colorspace=9 HDR_OUTPUT_METADATA=115 link-status=0
+  metadata: 00 00 00 00 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00
+plane 51: 2880x1920 fourcc=AR30 modifier=0x500000000000001 crtc=2880x1920+0+0 alpha=65535 zpos=255
+ANSWER: 
+
+===== Test 2: output.eDP-1.hdr.enable output.eDP-1.wcg.enable output.eDP-1.colorPowerTradeoff.preferAccuracy
+[03:26:38] Test 2: backlight=4095 bl_power=0
+crtc 111: CTM=0 GAMMA_LUT=0
+connector 43: Colorspace=9 HDR_OUTPUT_METADATA=125 link-status=0
+  metadata: 00 00 00 00 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00
+plane 51: 2880x1920 fourcc=AR30 modifier=0x500000000000001 crtc=2880x1920+0+0 alpha=65535 zpos=255

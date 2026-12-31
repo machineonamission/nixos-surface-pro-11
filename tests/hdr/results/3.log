@@ -1,0 +1,209 @@
+HDR test 3, 2026-12-31 03:34:24, /sys/kernel/debug/dri/0/eDP-1
+===== panel registers in SDR
+00000: 14 00 c4 01 00 00 01 c0 02 14 00 00 00 09 82 00
+00010: a4 1f bc 34 78 69 34 9e 00 00 00 00 00 00 00 00
+00020: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00
+00030: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00040: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00050: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00060: 00 11 00 04 0a 02 01 80 00 01 06 00 00 00 00 00
+00070: 03 3a 40 0b 04 00 00 00 00 00 00 00 00 00 00 00
+00080: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00090: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+000a0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+000b0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+000c0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+000d0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+000e0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+000f0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00100: 1e 84 00 0a 0a 0a 0a 10 01 00 01 00 00 00 00 00
+00110: 00 00 00 00 00 03 00 00 00 00 00 00 00 00 00 00
+00120: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00130: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00140: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00150: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00160: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00170: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00300: 8c fd f0 00 00 00 00 00 00 29 07 00 00 00 00 00
+00310: 00 00 00 00 1e 00 00 17 00 00 00 00 00 00 00 00
+00320: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00330: 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00340: 01 77 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+00350: 00 00 00 00 cd 04 00 00 00 00 00 00 00 00 00 00
+00360: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00370: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00380: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00390: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+003a0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+003b0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+003c0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+003d0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+003e0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+003f0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00700: 05 9b a6 54 00 00 00 00 00 00 00 00 00 00 00 00
+00710: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00720: 00 02 04 cd 0c 0c 0c 00 00 00 02 a3 00 ff ff 03
+00730: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00740: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00750: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00760: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00770: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+02000: 00 00 01 00 00 00 00 00 00 02 00 00 77 77 01 01
+02200: 14 00 c4 01 00 00 01 c0 02 14 00 00 00 09 82 00
+02210: 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+02220: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+[03:34:28] SDR before: backlight=1229
+hw_revision: 0x10040001
+sink_vsc_sdp_colorimetry: no
+bpc: 10
+colorimetry: 0
+vsc_sdp: off
+hdr_sdp: off
+test: force_vsc 0 resend 0 left 0 resent 0
+panel status:
+00100: 1e 84 00 0a 0a 0a 0a 10 01 00 01 00 00 00 00 00
+00170: 00
+00200: 01 00 77 77 01 01 66 66 00 00 00 00 00 00 00 00
+00340: 01 77 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+00350: 00 00 00 00 cd 04 00 00 00 00 00 00 00 00 00 00
+00720: 00 02 04 cd 0c 0c 0c 00 00 00 02 a3 00 ff ff 03
+02000: 00 00 01 00 00 00 00 00 00 02 00 00 77 77 01 01
+connector 43: Colorspace=0 HDR_OUTPUT_METADATA=0 link-status=0
+
+===== Test 1
+[03:34:40] Test 1: backlight=4095
+hw_revision: 0x10040001
+sink_vsc_sdp_colorimetry: no
+bpc: 10
+colorimetry: 6
+vsc_sdp: off
+hdr_sdp: on
+hdr_sdp_bytes: 00 87 1d 4c | 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00
+test: force_vsc 0 resend 30 left 0 resent 30
+registers as last programmed:
+  MAINLINK_CTRL: 0x03800001
+  SDP_CFG: 0x00180006
+  SDP_CFG2: 0x1b900004
+  MISC1_MISC0: 0x00000041
+  GENERIC0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  GENERIC2: 00 00 87 2d 1d a6 4c 6e 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00
+panel status:
+00100: 1e 84 00 0a 0a 0a 0a 10 01 00 01 00 00 00 00 00
+00170: 00
+00200: 01 00 77 77 01 01 66 66 00 00 00 00 00 00 00 00
+00340: 01 77 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+00350: 00 00 00 00 ff 0f 00 00 00 00 00 00 00 00 00 00
+00720: 00 02 0f ff 00 0c 0c 00 00 00 02 a3 00 ff ff 03
+02000: 00 00 01 00 00 00 00 00 00 02 00 00 77 77 01 01
+connector 43: Colorspace=9 HDR_OUTPUT_METADATA=121 link-status=0
+  metadata: 00 00 00 00 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00
+ANSWER: washed out like before
+
+===== Test 2
+[03:35:04] Test 2: backlight=4095
+hw_revision: 0x10040001
+sink_vsc_sdp_colorimetry: yes
+bpc: 10
+colorimetry: 6
+vsc_sdp: on
+hdr_sdp: on
+hdr_sdp_bytes: 00 87 1d 4c | 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00
+test: force_vsc 1 resend 30 left 0 resent 30
+registers as last programmed:
+  MAINLINK_CTRL: 0x03800001
+  SDP_CFG: 0x001a0006
+  SDP_CFG2: 0x1b910004
+  MISC1_MISC0: 0x00004041
+  GENERIC0: 00 00 07 16 05 d8 13 8a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 06 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+  GENERIC2: 00 00 87 2d 1d a6 4c 6e 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00
+panel status:
+00100: 1e 84 00 0a 0a 0a 0a 10 01 00 01 00 00 00 00 00
+00170: 00
+00200: 01 00 77 77 01 01 66 66 00 00 00 00 00 00 00 00
+00340: 01 77 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+00350: 00 00 00 00 ff 0f 00 00 00 00 00 00 00 00 00 00
+00720: 00 02 0f ff 00 0c 0c 00 00 00 02 a3 00 ff ff 03
+02000: 00 00 01 00 00 00 00 00 00 02 00 00 77 77 01 01
+connector 43: Colorspace=9 HDR_OUTPUT_METADATA=122 link-status=0
+  metadata: 00 00 00 00 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00
+ANSWER: black
+
+===== Test 3
+HDR switches before identifying: 01
+HDR switches: version 01 caps 77 now 00
+00300: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00310: 00 00 00 00 1e 00 00 17 00 00 00 00 00 00 00 00
+00320: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00330: 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00340: 01 77 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+00350: 00 00 00 00 ff 0f 00 00 00 00 00 00 00 00 00 00
+setting 344 to 3
+[03:35:23] Test 3: backlight=4095
+hw_revision: 0x10040001
+sink_vsc_sdp_colorimetry: no
+bpc: 10
+colorimetry: 6
+vsc_sdp: off
+hdr_sdp: on
+hdr_sdp_bytes: 00 87 1d 4c | 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00
+test: force_vsc 0 resend 30 left 0 resent 30
+registers as last programmed:
+  MAINLINK_CTRL: 0x03800001
+  SDP_CFG: 0x00180006
+  SDP_CFG2: 0x1b900004
+  MISC1_MISC0: 0x00000041
+  GENERIC0: 00 00 07 16 05 d8 13 8a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 06 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+  GENERIC2: 00 00 87 2d 1d a6 4c 6e 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00
+panel status:
+00100: 1e 84 00 0a 0a 0a 0a 10 01 00 01 00 00 00 00 00
+00170: 00
+00200: 01 00 77 77 01 01 66 66 00 00 00 00 00 00 00 00
+00340: 01 77 01 00 03 00 00 00 00 00 00 00 00 00 00 00
+00350: 00 00 00 00 ff 0f 00 00 00 00 00 00 00 00 00 00
+00720: 00 02 0f ff 00 0c 0c 00 00 00 02 a3 00 ff ff 03
+02000: 00 00 01 00 00 00 00 00 00 02 00 00 77 77 01 01
+connector 43: Colorspace=9 HDR_OUTPUT_METADATA=117 link-status=0
+  metadata: 00 00 00 00 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00
+ANSWER: i didnt notice any obvious changes midway, it looked the same as test 1
+[03:35:48] SDR after: backlight=1229
+hw_revision: 0x10040001
+sink_vsc_sdp_colorimetry: no
+bpc: 10
+colorimetry: 0
+vsc_sdp: off
+hdr_sdp: off
+test: force_vsc 0 resend 0 left 0 resent 0
+registers as last programmed:
+  MAINLINK_CTRL: 0x03800001
+  SDP_CFG: 0x00180006
+  SDP_CFG2: 0x1b900004
+  MISC1_MISC0: 0x00000041
+  GENERIC0: 00 00 07 16 05 d8 13 8a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 06 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+  GENERIC2: 00 00 87 2d 1d a6 4c 6e 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00
+panel status:
+00100: 1e 84 00 0a 0a 0a 0a 10 01 00 01 00 00 00 00 00
+00170: 00
+00200: 01 00 77 77 01 01 66 66 00 00 00 00 00 00 00 00
+00340: 01 77 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+00350: 00 00 00 00 cd 04 00 00 00 00 00 00 00 00 00 00
+00720: 00 02 04 cd 00 0c 0c 00 00 00 02 a3 00 ff ff 03
+02000: 00 00 01 00 00 00 00 00 00 02 00 00 77 77 01 01
+connector 43: Colorspace=0 HDR_OUTPUT_METADATA=0 link-status=0
+
+===== kernel
+Dec 31 03:34:31.512124 MelTab1 kernel: qcom-camss acb7000.isp: Entity type for entity msm_tpg0 was not initialized!
+Dec 31 03:34:31.513567 MelTab1 kernel: qcom-camss acb7000.isp: Entity type for entity msm_tpg1 was not initialized!
+Dec 31 03:34:31.514027 MelTab1 kernel: qcom-camss acb7000.isp: Entity type for entity msm_tpg2 was not initialized!
+Dec 31 03:34:31.790979 MelTab1 kernel: msm_dpu ae01000.display-controller: bound ae90000.displayport-controller (ops msm_dp_display_comp_ops [msm])
+Dec 31 03:34:31.792445 MelTab1 kernel: msm_dpu ae01000.display-controller: bound ae98000.displayport-controller (ops msm_dp_display_comp_ops [msm])
+Dec 31 03:34:31.792654 MelTab1 kernel: msm_dpu ae01000.display-controller: bound aea0000.displayport-controller (ops msm_dp_display_comp_ops [msm])
+Dec 31 03:34:31.807968 MelTab1 kernel: msm_dpu ae01000.display-controller: bound 3d00000.gpu (ops a3xx_ops [msm])
+Dec 31 03:34:31.823097 MelTab1 kernel: [drm:dpu_kms_hw_init:1168] dpu hardware revision:0x90020000
+Dec 31 03:34:31.845475 MelTab1 kernel: [drm] Initialized msm 1.13.0 for ae01000.display-controller on minor 0
+Dec 31 03:34:31.845503 MelTab1 kernel: msm_dpu ae01000.display-controller: [drm:adreno_request_fw [msm]] loaded qcom/gen70500_sqe.fw from new location
+Dec 31 03:34:31.845974 MelTab1 kernel: msm_dpu ae01000.display-controller: [drm:adreno_request_fw [msm]] loaded qcom/gen70500_gmu.bin from new location
+Dec 31 03:34:31.847985 MelTab1 kernel: [drm] Loaded GMU firmware v4.3.17
+Dec 31 03:34:32.153040 MelTab1 kernel: msm_dpu ae01000.display-controller: [drm] fb0: msmdrmfb frame buffer device
+Dec 31 03:34:33.086024 MelTab1 kernel: msm-dp-display aea0000.displayport-controller: SDPs: vsc off colorimetry 6, hdr on; SDP_CFG 00180006 CFG2 1b900004 MISC 00000041 GENERIC2 00 00 87 2d 1d a6 4c 6e 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00
+Dec 31 03:34:57.383048 MelTab1 kernel: msm-dp-display aea0000.displayport-controller: SDPs: vsc on colorimetry 6, hdr on; SDP_CFG 001a0006 CFG2 1b910004 MISC 00004041 GENERIC2 00 00 87 2d 1d a6 4c 6e 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00
+Dec 31 03:35:15.147171 MelTab1 kernel: msm-dp-display aea0000.displayport-controller: SDPs: vsc off colorimetry 6, hdr on; SDP_CFG 00180006 CFG2 1b900004 MISC 00000041 GENERIC2 00 00 87 2d 1d a6 4c 6e 01 1a 02 00 84 85 cc 3d ec 2e 6d 8b 46 1b 95 08 09 3d 47 40 5c 02 01 00 5c 02 5c 02 00 00 00 00

@@ -43,7 +43,8 @@ All under `hardware.surfacePro11`:
 | `powerProfiles.enable` | follows `enable` | power saver / balanced / performance through power-profiles-daemon, see [Battery and power profiles](#battery-and-power-profiles) |
 | `powerProfiles.maxFrequency.{powerSaver,balanced}` | `1920000`, `2515200` | CPU frequency ceiling of those profiles, in kHz |
 | `sensors.config` | `null` | Microsoft's sensor configuration. Switches on the ambient light sensor |
-| `hdr.enable` | `false` | experimental display driver with HDR output, see [HDR](#hdr-experimental) |
+| `hdr.enable` | `false` | experimental display driver with HDR output, doesn't work yet, see [HDR](#hdr-experimental) |
+| `hdr.testDriver` | `false` | adds debugging switches to it, for [the tests](docs/hdr.md) |
 
 `nixosModules.{hardware,audio,camera,face,power,sensors,hdr}` are available
 separately.
