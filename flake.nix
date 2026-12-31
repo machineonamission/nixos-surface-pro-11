@@ -19,15 +19,7 @@
       sp11-linux,
     }:
     let
-      systems = [
-        "aarch64-linux"
-        "x86_64-linux"
-      ];
-      forAllSystems =
-        f:
-        nixpkgs.lib.genAttrs systems (
-          system: f (nixpkgs.legacyPackages.${system}.extend self.overlays.default)
-        );
+      pkgs = nixpkgs.legacyPackages.aarch64-linux.extend self.overlays.default;
     in
     {
       overlays.default = import ./overlay.nix { inherit sp11-linux; };
@@ -53,11 +45,39 @@
         imports = [ ./modules/face.nix ];
       };
 
-      # Standalone smoke test: a minimal SP11 system (no root FS, build only).
-      # firmware stays null → the module only warns.
-      packages = forAllSystems (pkgs: {
-        kernel = pkgs.sp11.kernel;
-        facelock = pkgs.sp11.facelock;
-      });
+      # The slow or patched builds, e.g. to push them to your own binary cache.
+      packages.aarch64-linux = {
+        inherit (pkgs.sp11.kernel) kernel;
+        inherit (pkgs.sp11)
+          facelock
+          libcamera
+          pipewire
+          wireplumber
+          ;
+      };
+
+      # `nix flake check --no-build` evaluates a minimal system with every
+      # module on. firmware stays null, so it also covers that path.
+      nixosConfigurations.example = nixpkgs.lib.nixosSystem {
+        system = "aarch64-linux";
+        modules = [
+          self.nixosModules.default
+          {
+            nixpkgs.overlays = [ self.overlays.default ];
+            nixpkgs.config.allowUnfree = true; # linux-firmware
+            hardware.surfacePro11.enable = true;
+            hardware.surfacePro11.faceUnlock.enable = true;
+            fileSystems."/" = {
+              device = "/dev/disk/by-label/nixos";
+              fsType = "xfs";
+            };
+            fileSystems."/boot" = {
+              device = "/dev/disk/by-label/ESP";
+              fsType = "vfat";
+            };
+            system.stateVersion = "26.11";
+          }
+        ];
+      };
     };
 }
