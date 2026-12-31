@@ -2,7 +2,8 @@
 
 NixOS support for the **Microsoft Surface Pro 11** (Snapdragon X Elite
 X1E80100, codename "Denali"): kernel, boot, firmware wiring, audio, cameras,
-video decode and IR face unlock.
+video decode, IR face unlock, battery, power profiles, ambient light sensor and
+experimental HDR.
 
 Developed and tested on one machine, an OLED X1E80100 model. The LCD
 (X1P64100) model boots a different device tree, see
@@ -39,8 +40,13 @@ All under `hardware.surfacePro11`:
 | `audio.loudFilterChain` | `true` | "Internal speakers" sink: EQ + limiters rebuilt from the Windows Dolby tuning, in front of the raw speaker sink |
 | `camera.enable` | follows `enable` | front + rear cameras in PipeWire: libcamera with IMX681 support, IR sensor hidden from pickers |
 | `faceUnlock.enable` | `false` | [facelock](https://github.com/tyvsmith/facelock) on the IR camera, for the Plasma lock screen |
+| `powerProfiles.enable` | follows `enable` | power saver / balanced / performance through power-profiles-daemon, see [Battery and power profiles](#battery-and-power-profiles) |
+| `powerProfiles.maxFrequency.{powerSaver,balanced}` | `1920000`, `2515200` | CPU frequency ceiling of those profiles, in kHz |
+| `sensors.config` | `null` | Microsoft's sensor configuration. Switches on the ambient light sensor |
+| `hdr.enable` | `false` | experimental display driver with HDR output, see [HDR](#hdr-experimental) |
 
-`nixosModules.{hardware,audio,camera,face}` are available separately.
+`nixosModules.{hardware,audio,camera,face,power,sensors,hdr}` are available
+separately.
 
 ## Firmware (not redistributable)
 
@@ -101,17 +107,55 @@ Then turn on Face in Plasma's screen locking settings (needs Plasma 6.8). It
 covers the lock screen only: sudo and the login screen keep asking for the
 password, which is also what unlocks KWallet.
 
+`facelock setup`, upstream's installer, is switched off: the module already did
+its job.
+
+## Battery and power profiles
+
+The battery comes from the Surface EC (`BAT1`). Qualcomm's `qcom_battmgr` is
+blacklisted: it reports the same pack a second time, with a generic profile and
+a wrong charge level. The EC holds the battery at 80% when the tablet spends a
+lot of time plugged in (Windows' smart charging); it then shows as not charging.
+
+Power profiles set the EC's own profile and cap the CPU: 1.92 GHz for power
+saver, 2.52 GHz for balanced, none (3.42 GHz) for performance.
+
+## Ambient light sensor
+
+The sensor belongs to the audio DSP, which wants Microsoft's configuration
+files: `SurfaceUpdate/prosnscfgcrd/` from the same MSI as the firmware. Keep
+them private too, and point the module at the directory:
+
+```nix
+hardware.surfacePro11.sensors.config = ./prosnscfgcrd;
+```
+
+`monitor-sensor --light` shows the readings.
+
+## HDR (experimental)
+
+The OLED panel does HDR10, but the `msm` display driver can't switch it on yet.
+`hdr.enable` swaps in a driver with a backported patch until
+[upstream's version](https://patchwork.kernel.org/series/1182019/) lands. It
+drives the only screen, so put it in a boot entry of its own first:
+
+```nix
+specialisation.hdr.configuration.hardware.surfacePro11.hdr.enable = true;
+```
+
+Then turn HDR on in Plasma's display settings.
+
 ## Status
 
 Tested on hardware: boot, Wi-Fi, Bluetooth, touch + pen, speakers + mics,
-suspend, cpufreq boost, both cameras. The face unlock daemon and camera path
-run; recognition itself is untested on NixOS so far.
+suspend, cpufreq boost, both cameras, video decode in Firefox (see
+[docs/video-decode.md](docs/video-decode.md)). The face unlock daemon and camera
+path run; recognition itself is untested on NixOS so far.
 
-**Not verified yet:** hardware video decode, see
-[docs/video-decode.md](docs/video-decode.md).
+**Built, not tested on hardware yet:** power profiles, the single battery,
+ambient light sensor, HDR.
 
-**Missing:** hardware camera ISP, ambient light sensor, charge limit, Flex
-Keyboard Bluetooth pairing.
+**Missing:** hardware camera ISP, charge limit, Flex Keyboard Bluetooth pairing.
 
 ### Black screen at boot, everything else running
 
@@ -130,7 +174,8 @@ obvious first step there, but nobody has tried this flake on one.
 
 ## Sources
 
-- [turbineBMW/surface-pro-11-linux](https://github.com/turbineBMW/surface-pro-11-linux): kernel port + userspace fixes (MIT)
+- [turbineBMW/surface-pro-11-linux](https://github.com/turbineBMW/surface-pro-11-linux): kernel port + userspace fixes, including the light sensor and power profiles (MIT)
+- [rafi67000/zenbook-a16-dkms](https://github.com/rafi67000/zenbook-a16-dkms) and [FixItFoundry/zenbook-a16-linux](https://github.com/FixItFoundry/zenbook-a16-linux): the HDR patch (GPL-2.0)
 - turbineBMW's [omarchy packages](https://github.com/turbineBMW/surface-pro-11-omarchy): audio tuning, face unlock
 - [dwhinham/linux-sp11](https://github.com/dwhinham/linux-sp11): IRIS device tree enablement
 - [linux-msm/audioreach-topology](https://github.com/linux-msm/audioreach-topology): sound topology
