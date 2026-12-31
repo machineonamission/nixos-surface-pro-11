@@ -1,9 +1,10 @@
 # Hardware video decode (IRIS / Venus) — design & status
 
-**Status: designed + implemented in-module, NOT yet verified live.** Needs the
-vendor-signed `qcvss8380.mbn` blob in the private firmware package (supplied
-via `hardware.surfacePro11.firmware`), then a kernel rebuild + switch, then
-`v4l2-ctl --list-devices` should show "Iris Decoder"/"Iris Encoder" nodes.
+**Status: implemented, NOT yet verified live.** Needs the vendor-signed
+`qcvss8380.mbn` blob in the private firmware package (supplied via
+`hardware.surfacePro11.firmware`). After a switch **and a reboot** (the device
+tree only changes at boot), `v4l2-ctl --list-devices` should show
+"Iris Decoder"/"Iris Encoder" nodes.
 
 ## What the IRIS is
 
@@ -55,6 +56,11 @@ Snapdragon X Elite (X1E80100) has **two** video codec blocks:
    `status = "okay"` + `firmware-name =
    "qcom/x1e80100/microsoft/Denali/qcvss8380.mbn"`. Gated on
    `cfg.firmware != null` so firmware-less setups don't get a failing probe.
+   The overlay's root node needs `compatible = "microsoft,denali"`: nixpkgs'
+   `apply_overlays.py` skips overlays whose compatible doesn't match the DTB,
+   and only says so in the build log. Check the result with
+   `fdtget <system>/dtbs/qcom/x1e80100-microsoft-denali-oled.dtb
+   /soc@0/video-codec@aa00000 status`.
 3. Firmware path resolution: the driver does
    `of_property_read_string_index(..., "firmware-name", ...)` →
    `request_firmware()` (iris_firmware.c:85-98); NixOS udev serves firmware
@@ -66,12 +72,19 @@ Snapdragon X Elite (X1E80100) has **two** video codec blocks:
 
 ## Obtaining qcvss8380.mbn
 
-From the Microsoft Surface Pro 11 UEFI/firmware MSI
-(`SurfacePro11_ARM_Win11_26100_26.094.41119.0` and successors; sha256 of the
-26.094.41119.0 file: `c214e486ea667d09766e5dbbd56442f40b6bff689dd910365c6a015a62a68c9a`).
-Unpack with `msiextract`/`cabextract`; the blob is under one of the Qualcomm
-firmware CABs next to `qcadsp8380.mbn` etc. The **camera** blob
-(`CAMERA_ICP.mbn`) ships in the same MSI — do one download for both phases.
+From Microsoft's public
+[Surface Pro 11 driver MSI](https://www.microsoft.com/en-us/download/details.aspx?id=106119):
+
+| file | sha256 |
+| --- | --- |
+| `SurfacePro11_ARM_Win11_26100_26.094.41119.0.msi` | `8b299016027a4a87f50cf168f69ca1fb8dedc9a0612fcd6cff89b9bc64135ec2` |
+| `SurfaceUpdate/qcdx/qcvss8380.mbn` | `2e37684e8c84b7d945396da24c295c3267e97087a537386bb10ad1fa5ef85ebc` |
+
+```bash
+nix shell nixpkgs#msitools -c msiextract -C out SurfacePro11_ARM_*.msi
+```
+
+`qcvss8380_pa.mbn` next to it is a different file, not the one to use.
 
 ## Verification checklist (after firmware lands + rebuild)
 

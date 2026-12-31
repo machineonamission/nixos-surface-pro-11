@@ -1,8 +1,12 @@
 # nixos-surface-pro-11
 
 NixOS support for the **Microsoft Surface Pro 11** (Snapdragon X Elite
-X1E80100, codename "Denali"). One module for boot/kernel/firmware + platform
-services, and a tuned audio stack that actually produces sound.
+X1E80100, codename "Denali"): kernel, boot, firmware wiring, audio, cameras,
+video decode and IR face unlock.
+
+Developed and tested on one machine, an OLED X1E80100 model. The LCD
+(X1P64100) model boots a different device tree, see
+[Other models](#other-models).
 
 ## Quick start
 
@@ -21,64 +25,112 @@ surface-pro-11.inputs.nixpkgs.follows = "nixpkgs";
 }
 ```
 
-The audio stack (UCM profile + WirePlumber + loud filter chain) is enabled
-automatically alongside the hardware module:
+The kernel is not in any binary cache: the first build compiles it.
 
-```nix
-hardware.surfacePro11.audio.enable = true;            # default: follows enable
-hardware.surfacePro11.audio.loudFilterChain = true;   # default: true
-```
+## Options
+
+All under `hardware.surfacePro11`:
+
+| option | default | what it does |
+| --- | --- | --- |
+| `enable` | `false` | sp11 kernel (7.2.0-sp11-73beta1, turbineBMW's port), device tree + systemd-boot wiring, initrd modules, AudioReach topology, WCN7850 board firmware, Bluetooth address fixup, cpufreq boost, iptsd (touch + pen) |
+| `firmware` | `null` | your private package with the non-redistributable firmware. Also switches on the IRIS video codec |
+| `audio.enable` | follows `enable` | UCM profile, WirePlumber rule that keeps the speaker amps awake, rtkit |
+| `audio.loudFilterChain` | `true` | "Internal speakers" sink: EQ + limiters rebuilt from the Windows Dolby tuning, in front of the raw speaker sink |
+| `camera.enable` | follows `enable` | front + rear cameras in PipeWire: libcamera with IMX681 support, IR sensor hidden from pickers |
+| `faceUnlock.enable` | `false` | [facelock](https://github.com/tyvsmith/facelock) on the IR camera, for the Plasma lock screen |
+
+`nixosModules.{hardware,audio,camera,face}` are available separately.
 
 ## Firmware (not redistributable)
 
-Microsoft ships proprietary firmware blobs for this device (GPU secure
-firmware, ADSP/CDSP images + DTBs) that the panel/GPU/DSP subsystems
-require. This flake **cannot ship them**. Set:
+The GPU, DSPs and video codec need firmware signed by Microsoft, which this
+flake cannot ship. Without it the system boots, but the panel stays dark
+(`warnings` will nag you). Provide:
 
 ```nix
-hardware.surfacePro11.firmware = pkgs.runCommand "sp11-firmware" {} ''
+hardware.surfacePro11.firmware = pkgs.runCommand "sp11-firmware" { } ''
   mkdir -p $out/lib/firmware/qcom/x1e80100
-  cp -r ./microsoft $out/lib/firmware/qcom/x1e80100/microsoft  # adsp_dtb/cdsp_dtb .dtbmbn,
-  chmod -R a+rX $out                                            # qcadsp8380/qccdsp8380,
-                                                                # qcdxkmsuc8380.mbn
+  cp -r ${./microsoft} $out/lib/firmware/qcom/x1e80100/microsoft
+  chmod -R a+rX $out
 '';
 ```
 
-The bytes can be extracted from Microsoft's Surface Pro 11 firmware MSI
-(`SurfacePro11_ARM_Win11_26100_*.msi`, `cabextract` on `firmware.cab` → the
-`qcom/x1e80100/microsoft/Denali` folder). Keep them in a **private** repo or
-fetcher. Without them the system still boots to the kernel, but the display
-panel and DSPs stay dead — `warnings` will nag you.
+with this layout:
 
-## Modules
+```
+microsoft/qcdxkmsuc8380.mbn          GPU
+microsoft/Denali/qcadsp8380.mbn      audio DSP
+microsoft/Denali/adsp_dtb.mbn        its device tree (adsp_dtbs.elf in the MSI)
+microsoft/Denali/qccdsp8380.mbn      compute DSP
+microsoft/Denali/cdsp_dtb.mbn        its device tree (cdsp_dtbs.elf in the MSI)
+microsoft/Denali/qcvss8380.mbn       video codec
+```
 
-| option | what it does |
-| --- | --- |
-| `hardware.surfacePro11.enable` | sp11 kernel (7.2.0-sp11-73beta1, turbineBMW's port), DTB + systemd-boot wiring, AudioReach topology, WCN7850 board firmware, Bluetooth address fixup, cpufreq boost, iptsd |
-| `hardware.surfacePro11.firmware` | your private non-redistributable firmware package |
-| `hardware.surfacePro11.audio.enable` | UCM2 overlay + WirePlumber no-suspend rule for the speaker sink |
-| `hardware.surfacePro11.audio.loudFilterChain` | "Internal speakers" PipeWire filter chain (Dolby-derived EQ/limiter tuning from Windows) |
+They come from Microsoft's
+[Surface Pro 11 driver MSI](https://www.microsoft.com/en-us/download/details.aspx?id=106119),
+unpacked with `msiextract` (nixpkgs: `msitools`). Keep the result in a
+**private** repo.
 
-## Status / known gaps
+The test machine runs the audio DSP and video codec files from MSI
+`26.094.41119.0`. Its GPU and compute DSP files come from an older
+installation and have different hashes than that MSI's; the newer ones are
+untested here.
 
-- **Working** (all verified on a real MelTab1, Dec 2026): boot, WiFi (WCN7850),
-  Bluetooth, touch + pen (iptsd), sound (both speakers + mics through
-  PipeWire), cpufreq boost, suspend (deep).
-- **Audio**: the `alsaucm set _device` interface was removed in alsa-lib
-  1.2.16, and upstream UCM has no SP11 match. Our overlay teaches the
-  x1e80100 UCM dispatcher to match this DMI and load the rootfs confs.
-  The WSA884x amps don't survive SoundWire resume, so the speaker node is
-  pinned unsuspended (WirePlumber rule); the raw sink is hidden behind the
-  filter chain.
-- **Not yet**: hardware video decode (Venus/iris — the DT node exists but the
-  7.2 port's venus driver lacks `x1e80100-iris`/`sm8550-iris` support and we
-  have no firmware blob; needs the IRIS patch port from dwhinham's 7.3.4
-  tree), ISP cameras (needs the qualcomm-isp runtime + tuning assets), face
-  unlock (facelock + IR sensor), charge limiting.
+## Cameras
+
+Apps have to use PipeWire. The raw `/dev/video*` nodes are not webcams.
+
+- Firefox: `media.webrtc.camera.allow-pipewire = true`
+- Chromium/Electron: `--enable-features=WebRtcPipeWireCamera`
+
+Processing is libcamera's software ISP, without a calibrated colour matrix.
+Qualcomm's hardware ISP
+([turbineBMW/qualcomm-isp](https://github.com/turbineBMW/qualcomm-isp)) is not
+packaged: it needs more kernel patches and tuning data from the Windows driver.
+
+## Face unlock
+
+After enabling and rebooting once, enroll in front of the camera:
+
+```bash
+sudo facelock enroll --user <you> --label primary
+```
+
+Then turn on Face in Plasma's screen locking settings (needs Plasma 6.8). It
+covers the lock screen only: sudo and the login screen keep asking for the
+password, which is also what unlocks KWallet.
+
+## Status
+
+Tested on hardware: boot, Wi-Fi, Bluetooth, touch + pen, speakers + mics,
+suspend, cpufreq boost, both cameras. The face unlock daemon and camera path
+run; recognition itself is untested on NixOS so far.
+
+**Not verified yet:** hardware video decode, see
+[docs/video-decode.md](docs/video-decode.md).
+
+**Missing:** hardware camera ISP, ambient light sensor, charge limit, Flex
+Keyboard Bluetooth pairing.
+
+### Black screen at boot, everything else running
+
+The GPU's IOMMU waits for the `gpucc_x1e80100` clock driver. If that isn't
+loaded before the kernel's deferred probe timeout, the GPU and the panel fail
+for the rest of that boot. The hardware module loads it in the initrd and
+raises the timeout, so keep both if you override `boot.initrd.kernelModules`
+or `boot.kernelParams` with `mkForce`.
+
+### Other models
+
+`hardware.deviceTree.name` defaults to the OLED board
+(`qcom/x1e80100-microsoft-denali-oled.dtb`). The kernel also builds
+`qcom/x1p64100-microsoft-denali.dtb` for the LCD model. Setting it is the
+obvious first step there, but nobody has tried this flake on one.
 
 ## Sources
 
-- [turbineBMW/surface-pro-11-linux](https://github.com/turbineBMW/surface-pro-11-linux) — kernel port + userspace fixes (MIT)
-- [dwhinham's Arch kernel + firmware harvest](https://github.com/dwhinham/archlinux-repo) — IRIS video codec patch, sp11-firmware
-- [linux-msm/audioreach-topology](https://github.com/linux-msm/audioreach-topology) — sound topology
-- turbineBMW's [omarchy packages](https://github.com/turbineBMW/surface-pro-11-omarchy) — audio tuning (Dolby), face unlock, camera userspace
+- [turbineBMW/surface-pro-11-linux](https://github.com/turbineBMW/surface-pro-11-linux): kernel port + userspace fixes (MIT)
+- turbineBMW's [omarchy packages](https://github.com/turbineBMW/surface-pro-11-omarchy): audio tuning, face unlock
+- [dwhinham/linux-sp11](https://github.com/dwhinham/linux-sp11): IRIS device tree enablement
+- [linux-msm/audioreach-topology](https://github.com/linux-msm/audioreach-topology): sound topology
