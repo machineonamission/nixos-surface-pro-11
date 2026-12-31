@@ -153,11 +153,8 @@ found out so far and what to try next.
 
 Tested on hardware: boot, Wi-Fi, Bluetooth, touch + pen, speakers + mics,
 suspend, cpufreq boost, both cameras, video decode in Firefox (see
-[docs/video-decode.md](docs/video-decode.md)), battery, power profiles, ambient
-light sensor.
-
-**Not tested on hardware yet:** enrolling and recognising a face (the daemon
-runs), suspend with the light sensor on.
+[docs/video-decode.md](docs/video-decode.md)), face unlock, battery, power
+profiles, ambient light sensor (also after suspend).
 
 **Doesn't work yet:** HDR, see [docs/hdr.md](docs/hdr.md).
 
