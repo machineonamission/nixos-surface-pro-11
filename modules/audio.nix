@@ -7,7 +7,7 @@
 #   x1e80100 conf.d dispatcher; ALSA_CONFIG_UCM2 points every alsa-lib
 #   process at that tree (the env var REPLACES the ucm2 search dir).
 # - WSA884x amps fail to resume from SoundWire suspend (silent playback after
-#   idle) → the speaker node must never suspend (wireplumber conf).
+#   idle) → the speaker node must never suspend (noSuspendConfig below).
 # - The raw sink gets the Windows Dolby tuning behind a PipeWire filter chain
 #   (LSP LV2 plugins: EQ + gain + crossover + multiband limiter + thermal
 #   compressor); the raw node is hidden from pickers but kept at unity gain
@@ -33,14 +33,28 @@ let
     cp ${./files/50-sp11-speakers.conf} $out/share/pipewire/pipewire.conf.d/50-sp11-speakers.conf
   '';
 
-  # WirePlumber rules (hide raw sink + unity route volume). NOTE:
-  # wireplumber.extraConfig is a conf-VALUE attrset — its entries are
-  # serialized as `key = value` conf text; .source/.text are NOT special here
-  # (verified: the module writes `text = "..."` verbatim), so raw conf files
-  # go in through configPackages instead.
+  # WirePlumber rules (hide raw sink + unity route volume). Raw conf files go
+  # in through configPackages: wireplumber.extraConfig serializes its entries
+  # as conf keys, so .source/.text would end up verbatim in the output.
   sp11WireplumberConfig = pkgs.runCommand "sp11-wireplumber-config" { } ''
     mkdir -p $out/share/wireplumber/wireplumber.conf.d
     cp ${./files/51-sp11-speakers.conf} $out/share/wireplumber/wireplumber.conf.d/51-sp11-speakers.conf
+  '';
+
+  # Never idle-suspend the hardware speaker PCM. The filter chain links to it
+  # passively, so it would suspend a few seconds after playback stops, and
+  # the 7.3 port kernel carries no fix for the amps failing to come back.
+  noSuspendConfig = pkgs.writeTextDir "share/wireplumber/wireplumber.conf.d/52-sp11-speaker-no-suspend.conf" ''
+    monitor.alsa.rules = [
+      {
+        matches = [
+          { node.name = "alsa_output.platform-sound.HiFi__Speaker__sink" }
+        ]
+        actions = {
+          update-props = { session.suspend-timeout-seconds = 0 }
+        }
+      }
+    ]
   '';
 in
 {
@@ -67,14 +81,18 @@ in
       enable = true;
       alsa.enable = true;
       pulse.enable = true;
-      # NOTE: .source does NOT work on wireplumber.extraConfig (the module
-      # serializes it as a literal `source = "..."` key instead of inlining
-      # the file) — readFile it instead.
-      wireplumber.extraConfig."51-sp11-speakers".text = builtins.readFile ./files/51-sp11-speakers.conf;
-    } // lib.optionalAttrs cfg.loudFilterChain {
-      configPackages = [ sp11PipewireConfig ];
-      wireplumber.configPackages = [ sp11WireplumberConfig ];
+      # Both or neither: the WirePlumber rules hide the raw sink, which would
+      # leave no speakers to pick without the chain in front of it.
+      configPackages = lib.optionals cfg.loudFilterChain [ sp11PipewireConfig ];
+      wireplumber.configPackages = [
+        noSuspendConfig
+      ]
+      ++ lib.optionals cfg.loudFilterChain [ sp11WireplumberConfig ];
     };
+
+    # Realtime scheduling for PipeWire; without it the filter chain runs at
+    # normal priority and can crackle under load.
+    security.rtkit.enable = lib.mkDefault true;
 
     # ALSA_CONFIG_UCM2 replaces the entire ucm2 search path, so pipewire /
     # wireplumber / any alsa-lib consumer must see it. environment.sessionVariables
