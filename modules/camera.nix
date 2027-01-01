@@ -10,9 +10,9 @@
 #   Firefox:           media.webrtc.camera.allow-pipewire = true
 #   Chromium/Electron: --enable-features=WebRtcPipeWireCamera
 #
-# The hardware ISP (turbineBMW/qualcomm-isp) is a different, much bigger stack:
-# extra camss-icp kernel patches, CAMERA_ICP.mbn, and per-unit tuning data
-# extracted from the Windows driver. Not packaged here.
+# The hardware ISP (qualcomm-isp-* in turbineBMW's repo) is a different, much
+# bigger stack: the kernel has the driver, but it also takes CAMERA_ICP.mbn and
+# per-unit tuning data extracted from the Windows driver. Not packaged here.
 {
   config,
   lib,
@@ -21,22 +21,6 @@
 }:
 let
   cfg = config.hardware.surfacePro11.camera;
-
-  # The VD55G0 IR sensor is monochrome and useless without its illuminator:
-  # keep it out of camera pickers. facelock opens its V4L2 node directly
-  # (modules/face.nix), so this doesn't affect face unlock.
-  wireplumberConfig = pkgs.writeTextDir "share/wireplumber/wireplumber.conf.d/50-sp11-cameras.conf" ''
-    monitor.libcamera.rules = [
-      {
-        matches = [
-          { api.libcamera.path = "/base/soc@0/cci@ac15000/i2c-bus@0/camera@60" }
-        ]
-        actions = {
-          update-props = { device.disabled = true }
-        }
-      }
-    ]
-  '';
 in
 {
   imports = [ ./hardware.nix ];
@@ -58,7 +42,9 @@ in
       package = lib.mkDefault pkgs.sp11.pipewire;
       wireplumber = {
         package = lib.mkDefault pkgs.sp11.wireplumber;
-        configPackages = [ wireplumberConfig ];
+        # Hides the infrared sensor, which is useless without its illuminator.
+        # facelock opens it directly, so face unlock doesn't mind.
+        configPackages = [ pkgs.sp11.cameraRules ];
       };
     };
   };

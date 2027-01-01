@@ -7,7 +7,10 @@ was seen on NixOS too.
 ## Display
 
 - Panel: Samsung (EDID `SDC 16789`), 10 bit, DCI-P3, HDR10, 600/900 nits.
-- **Don't set `msm.psr_enabled=1`**: garbled green screen (Arch).
+- **Panel self-refresh is off** (`msm.psr_enabled=1` turns it on). It gave a
+  garbled green screen on Arch with an early `linux-omarchy`. turbineBMW has used
+  it daily since 2026-11-09 and measured 3.92 W instead of 4.62 W on an idle
+  desktop, so it's worth another try.
 - **Colour banding after boot**: started with the 7.3.4 kernel on Arch. Any mode
   change fixes it until the next boot, e.g. 120 Hz → 60 Hz → 120 Hz in the
   display settings. Not checked on this flake's kernel.
@@ -17,8 +20,17 @@ was seen on NixOS too.
 
 If playback looks fine but is silent, the amplifiers failed to resume. The
 kernel log then has `SWR bus clsh`, `Parity error`, `Test fail for port` or
-`ASoC error (-5) at __soc_pcm_open`. That's why the module never lets the
-speakers idle-suspend. Seeing it after a system suspend is a kernel bug.
+`ASoC error (-5) at __soc_pcm_open`. On the old kernel restarting PipeWire could
+cause it too. Omarchy's kernel has patches that keep the amplifiers awake and
+recover from bus clashes, so seeing it there is a kernel bug.
+
+To get the sound back without a reboot, switch the sound card's profile off, wait
+ten seconds, and switch it on again:
+
+```bash
+card=$(wpctl status | awk '/Built-in Audio/ {gsub(/[^0-9]/, "", $2); print $2; exit}')
+wpctl set-profile "$card" 0; sleep 10; wpctl set-profile "$card" 1
+```
 
 ## Pen in Wine
 
@@ -53,7 +65,8 @@ It worked on Arch at about 30 fps with turbineBMW's `linux-omarchy` kernel and
   `/var/lib/qualcomm-isp/assets/surface-pro-11-denali-oled{,-rear}`.
 - A system worker socket and a user publisher service per camera, a
   suspend hook, and the user in the `video` group (needs a reboot).
-- The `camss-icp` kernel patches, which this flake's kernel doesn't have.
+- The `camss-icp` kernel driver. Omarchy's kernel has it, and the hardware module
+  keeps it from loading at boot, because it has to start with the camera.
 
 Starting either camera resets the infrared camera's links, as it does here.
 
@@ -62,10 +75,48 @@ Starting either camera resets the infrared camera's links, as it does here.
 There is no `/dev/kvm` (NixOS too): the firmware starts Linux in EL1, without
 the hypervisor level. Only slow, fully emulated VMs work.
 
+## Battery suddenly at 0 %
+
+Seen once in the log on the old kernel (2027-01-01, plugged in, CPU busy), and
+before that by eye, mostly when left plugged in at 100 %. Plasma says "Battery
+Critical (0% Remaining)" and hibernates after 60 seconds. Press Cancel;
+unplugging and replugging the charger brings the battery back.
+
+The battery is fine. One read of it timed out:
+
+```
+power_supply BAT1: driver failed to report `present' property: -110
+```
+
+UPower (1.91.6) takes a failed read of `present` for a removed battery. Until
+it restarts it may also keep a full capacity of 0 Wh.
+
+`BAT1` was the Surface EC's battery driver. Omarchy's kernel reads the battery
+through `qcom_battmgr` instead, so that timeout is gone. `qcom_battmgr` has a
+one second timeout of its own, though, and UPower would react the same way.
+Look for the same message with `qcom-battmgr-bat`:
+`journalctl -k --grep 'failed to report'`. If it's there, the fix belongs in
+UPower: an error isn't a missing battery.
+
 ## Missing sensors
 
 Gyroscope and accelerometer never worked on Arch either. Only the light sensor
 did.
+
+## Not taken from Omarchy
+
+In `pkgbuilds/microsoft-surface-pro-11-support/` of turbineBMW's repo, but not in
+this flake:
+
+- `surface-pro-11-flex-*`: pairs the Flex Keyboard over Bluetooth while it's
+  attached and reconnects it. The kernel side is there.
+- `surface-pro-11-pen-pair`, `-pen-forget`: pairs the Slim Pen for its button.
+- `surface-pro-11-charge-hold`: switches off the EC's own 80% hold, so that only
+  the limit set in Linux counts.
+- `surface-pro-11-battery-info`: the battery's cycle count, which otherwise reads 0.
+- `surface-pro-11-brightness-sync`: external monitors follow the brightness keys.
+
+Every `*-sleep` hook in there is picked up automatically.
 
 ## Not ported yet: `contrib/`
 

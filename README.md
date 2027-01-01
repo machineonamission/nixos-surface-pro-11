@@ -25,7 +25,8 @@ surface-pro-11.inputs.nixpkgs.follows = "nixpkgs";
 }
 ```
 
-The kernel is not in any binary cache: the first build compiles it.
+The kernel is not in any binary cache: the first build compiles it, on the
+tablet itself or another aarch64 machine.
 
 ## Options
 
@@ -33,10 +34,9 @@ All under `hardware.surfacePro11`:
 
 | option | default | what it does |
 | --- | --- | --- |
-| `enable` | `false` | sp11 kernel (7.2.0-sp11-73beta1, turbineBMW's port), device tree + systemd-boot wiring, initrd modules, AudioReach topology, WCN7850 board firmware, Bluetooth address fixup, cpufreq boost, iptsd (touch + pen) |
+| `enable` | `false` | Omarchy's kernel with the Surface Pro 11 patches, device tree + systemd-boot wiring, initrd modules, WCN7850 board firmware, Bluetooth address fixup, cpufreq boost, iptsd (touch + pen), sleep fixes |
 | `firmware` | `null` | your private package with the non-redistributable firmware. Also switches on the IRIS video codec |
-| `audio.enable` | follows `enable` | patched speaker amplifier + sound card drivers, UCM profile, WirePlumber rule that keeps the amps awake, rtkit. See [Speakers](#speakers) |
-| `audio.loudFilterChain` | `true` | "Internal speakers" sink: EQ + limiters rebuilt from the Windows Dolby tuning, in front of the raw speaker sink; when disabled, use the raw sink at unity gain |
+| `audio.enable` | follows `enable` | ALSA profile, speaker protection in the DSP, Windows' speaker tuning as a PipeWire filter chain, rtkit. See [Speakers](#speakers) |
 | `camera.enable` | follows `enable` | front + rear cameras in PipeWire: libcamera with IMX681 support, IR sensor hidden from pickers |
 | `faceUnlock.enable` | `false` | [facelock](https://github.com/tyvsmith/facelock) on the IR camera, for the Plasma lock screen |
 | `powerProfiles.enable` | follows `enable` | power saver / balanced / performance through power-profiles-daemon, see [Battery and power profiles](#battery-and-power-profiles) |
@@ -45,6 +45,45 @@ All under `hardware.surfacePro11`:
 
 `nixosModules.{hardware,audio,camera,face,power,sensors}` are available
 separately.
+
+## Where everything comes from
+
+This flake mostly wires up what others maintain. Nearly all of it is
+turbineBMW's work, read from two inputs:
+
+| input | what we take from it |
+| --- | --- |
+| [`sp11-omarchy`](https://github.com/turbineBMW/surface-pro-11-omarchy) | the kernel (version, source hash, patches, config), device trees, ALSA profile, speaker protection and tuning, camera rules, sleep hooks, face unlock patches |
+| [`sp11-linux`](https://github.com/turbineBMW/surface-pro-11-linux) | patches for libcamera, hexagonrpc, libssc and power-profiles-daemon, Bluetooth address script |
+
+`nix flake update sp11-omarchy` brings a new kernel when he has one, and
+nothing else to edit. The build stops with a message if his recipe changes
+shape, if a patch doesn't apply cleanly or if an initrd driver is gone. If a new
+kernel doesn't boot, pick the previous generation in the boot menu.
+To update it from your own flake, independently of this one:
+
+```nix
+sp11-omarchy = { url = "github:turbineBMW/surface-pro-11-omarchy"; flake = false; };
+surface-pro-11.inputs.sp11-omarchy.follows = "sp11-omarchy";
+```
+
+### When Linux catches up
+
+Every piece can go by itself:
+
+| piece | where | drop it when |
+| --- | --- | --- |
+| kernel | `kernel/`, `boot.kernelPackages` in `modules/hardware.nix` | a nixpkgs kernel runs this tablet. You can set `boot.kernelPackages` from your own config to try one |
+| device trees | `hardware.deviceTree.dtbSource` in `modules/hardware.nix` | that kernel's own `x1e80100-microsoft-denali-oled.dtb` is good enough |
+| kernel parameters, initrd modules | `modules/hardware.nix` | `nixos-generate-config` finds the SSD's drivers by itself |
+| Wi-Fi board file | `ath12kBoard` in `overlay.nix` | linux-firmware picks the right entry for this tablet |
+| speaker protection topology | `speakerProtectionTopology` in `overlay.nix` | linux-firmware's topology has SPv5 |
+| ALSA profile | `ucm` in `overlay.nix` | alsa-ucm-conf has one with the same gains and feedback. Newer versions have a profile without them |
+| speaker tuning | `speakerChain` in `overlay.nix` | never, probably: without it the speakers lack bass protection |
+| libcamera, sensor, power profile patches | `overlay.nix` | each project has released them |
+
+The kernel, the ALSA profile, the topology and the speaker tuning depend on
+each other. `modules/audio.nix` explains how.
 
 ## Firmware (not redistributable)
 
@@ -83,29 +122,30 @@ untested here.
 
 ## Speakers
 
-**Reboot after the first switch to a version with the patched drivers.** The
-ALSA profile asks for gains that only the patched `snd-soc-x1e80100` accepts.
-Until it is loaded, the speakers don't come up.
+The setup is turbineBMW's: the amplifiers run at +15 dB like in Windows, and
+two things keep that safe.
 
-The "Internal speakers" sink makes real audio 2 to 6 dB louder than the raw
-one (measured in LUFS; quiet material gains the most), and the patched drivers
-add another 3 dB. Don't judge it by a single test tone: a 440 Hz sine falls in
-one of the most limited bands and comes out quieter than raw.
+- The "Internal speakers" sink is a PipeWire filter chain made from Windows'
+  Dolby tuning: EQ, a limiter per frequency band, and a slow limiter against
+  heat. His simulation at full volume gives 0.49 mm of cone travel (limit
+  0.75 mm) and 95 °C (limit 105 °C).
+- The audio DSP runs Qualcomm's speaker protection behind it, with the
+  amplifiers' voltage and current feedback. He hasn't confirmed that its
+  temperature limit works.
 
-The limiters in `modules/files/50-sp11-speakers.conf` are what protects the
-speakers, because Linux doesn't run the DSP's speaker protection here. Their
-ceilings are Windows' own, and they belong to the amplifier gain:
+So don't play into `alsa_output.platform-sound.HiFi__Speaker__sink` directly
+at high volume, and **don't raise the limiters' ceilings**. They belong to the
+amplifier gain: `SpkrLeft/Right PA Volume` 27 is +15 dB, one step is 1.5 dB,
+and everything below 13 is -6 dB.
 
-- `SpkrLeft/Right PA Volume` 0 to 12 all mean -6 dB, the amplifier's lowest
-  gain. 13 to 31 go up to +21 dB in 1.5 dB steps. The dB values ALSA shows are
-  wrong. Our driver stops at 12.
-- [Upstream](https://github.com/turbineBMW/surface-pro-11-omarchy) runs 27
-  (+15 dB) with ceilings 3 to 20 dB lower, a thermal compressor and the DSP's
-  speaker protection. Those ceilings at our gain protect nothing and make the
-  speakers sound hollow. Take all of it or none of it.
+Two changes are ours (`speakerChain` in `overlay.nix`). The chain shows up in
+Plasma's volume applet, and the five lower limiters use automatic level
+regulation: without it they distorted loud sines by 10 to 25%, with it by less
+than 0.5%.
 
-Unlike upstream's, the bass and low mid limiters here have automatic level
-regulation on: without it they distorted loud sines by about 10%.
+The kernel plays nothing at all unless the ALSA profile switches the feedback
+on. If the speakers stay silent, look for `ENOLINK` or `-67` in
+`journalctl -k`.
 
 ## Cameras
 
@@ -117,7 +157,8 @@ Apps have to use PipeWire. The raw `/dev/video*` nodes are not webcams.
 Processing is libcamera's software ISP, without a calibrated colour matrix.
 Qualcomm's hardware ISP
 ([turbineBMW/qualcomm-isp](https://github.com/turbineBMW/qualcomm-isp)) is not
-packaged: it needs more kernel patches and tuning data from the Windows driver.
+packaged. The kernel has its driver, but it also needs tuning data from the
+Windows driver.
 
 ## Face unlock
 
@@ -136,10 +177,10 @@ its job.
 
 ## Battery and power profiles
 
-The battery comes from the Surface EC (`BAT1`). Qualcomm's `qcom_battmgr` is
-blacklisted: it reports the same pack a second time, with a generic profile and
-a wrong charge level. The EC holds the battery at 80% when the tablet spends a
-lot of time plugged in (Windows' smart charging); it then shows as not charging.
+The battery comes from Qualcomm's battery manager and has a charge limit, in
+Plasma's power settings. The Surface EC also has a limit of its own: it holds
+the battery at 80% when the tablet spends a lot of time plugged in (Windows'
+smart charging), whatever Linux asks for.
 
 Power profiles set the EC's own profile and cap the CPU: 1.92 GHz for power
 saver, 2.52 GHz for balanced, none for performance (4.01 GHz, 3.42 GHz on the
@@ -159,16 +200,20 @@ hardware.surfacePro11.sensors.config = ./prosnscfgcrd;
 
 ## Status
 
-Tested on hardware: boot, Wi-Fi, Bluetooth, touch + pen, speakers + mics,
-suspend, cpufreq boost, both cameras, video decode in Firefox (see
+Tested on hardware with the previous kernel (turbineBMW's 7.3 port): boot,
+Wi-Fi, Bluetooth, touch + pen, speakers + mics, suspend, cpufreq boost, both
+cameras, video decode in Firefox (see
 [docs/video-decode.md](docs/video-decode.md)), face unlock, battery, power
-profiles, ambient light sensor (also after suspend).
+profiles, ambient light sensor (also after suspend). **Omarchy's kernel builds,
+but hasn't been tested yet.**
 
-**Missing:** HDR, hardware camera ISP, charge limit, Flex Keyboard Bluetooth
-pairing, gyroscope and accelerometer, GPU load in KDE's System Monitor.
+**Missing:** HDR, hardware camera ISP, gyroscope and accelerometer, GPU load in
+KDE's System Monitor, and the parts of turbineBMW's support package listed in
+[docs/hardware-notes.md](docs/hardware-notes.md#not-taken-from-omarchy) (Flex
+Keyboard and Slim Pen pairing, among others).
 
-[docs/hardware-notes.md](docs/hardware-notes.md) collects smaller quirks (pen in
-Wine, colour banding, silent speakers, no KVM) and describes `contrib/`: a GPU
+The same file collects smaller quirks (pen in Wine, colour banding, silent
+speakers, no KVM) and describes `contrib/`: a GPU
 plugin patch for System Monitor and a Surface-style touch keyboard, neither
 ported to NixOS yet.
 
@@ -186,14 +231,14 @@ or `boot.kernelParams` with `mkForce`.
 ### Other models
 
 `hardware.deviceTree.name` defaults to the OLED board
-(`qcom/x1e80100-microsoft-denali-oled.dtb`). The kernel also builds
-`qcom/x1p64100-microsoft-denali.dtb` for the LCD model. Setting it is the
+(`qcom/x1e80100-microsoft-denali-oled.dtb`). `qcom/x1p64100-microsoft-denali.dtb`
+is for the LCD model and gets built too. Setting it is the
 obvious first step there, but nobody has tried this flake on one.
 
 ## Sources
 
-- [turbineBMW/surface-pro-11-linux](https://github.com/turbineBMW/surface-pro-11-linux): kernel port + userspace fixes, including the light sensor and power profiles (MIT)
-- turbineBMW's [omarchy packages](https://github.com/turbineBMW/surface-pro-11-omarchy): audio tuning, face unlock
-- [omacom/omarchy-pkgs](https://github.com/omacom/omarchy-pkgs): speaker amplifier and volume patches (`linux-omarchy-aarch64`)
-- [dwhinham/linux-sp11](https://github.com/dwhinham/linux-sp11): IRIS device tree enablement
-- [linux-msm/audioreach-topology](https://github.com/linux-msm/audioreach-topology): sound topology
+- turbineBMW: [Omarchy on the Surface Pro 11](https://github.com/turbineBMW/surface-pro-11-omarchy)
+  and [surface-pro-11-linux](https://github.com/turbineBMW/surface-pro-11-linux), see
+  [Where everything comes from](#where-everything-comes-from)
+- [omacom/omarchy-pkgs](https://github.com/omacom/omarchy-pkgs): `linux-omarchy`, the kernel his is based on
+- [dwhinham/linux-sp11](https://github.com/dwhinham/linux-sp11): first working video decode

@@ -1,5 +1,5 @@
 # Surface Pro 11 (Snapdragon X Elite X1E80100, codename "Denali") core
-# support: sp11 kernel, boot wiring, firmware, and platform services.
+# support: kernel, boot wiring, firmware, and platform services.
 #
 # The non-redistributable firmware blobs (GPU secure fw, ADSP/CDSP images +
 # DTBs) are NOT in this flake — supply them via hardware.surfacePro11.firmware
@@ -18,7 +18,7 @@ in
 {
   options.hardware.surfacePro11 = {
     enable = lib.mkEnableOption ''
-      Microsoft Surface Pro 11 (X1E80100 "Denali") support: custom sp11 kernel,
+      Microsoft Surface Pro 11 (X1E80100 "Denali") support: Omarchy's kernel,
       DTB booting, firmware and platform services
     '';
 
@@ -43,104 +43,78 @@ in
     boot.kernelPackages = lib.mkDefault sp11.kernel;
 
     # Boot: systemd-boot + EFI stub; the OLED Denali DTB is installed on the
-    # ESP and referenced from every boot entry.
+    # ESP and referenced from every boot entry. Omarchy builds the device trees
+    # apart from the kernel, so they don't come from boot.kernelPackages.
     boot.loader.systemd-boot.enable = lib.mkDefault true;
     boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
-    hardware.deviceTree.name = lib.mkDefault "qcom/x1e80100-microsoft-denali-oled.dtb";
+    hardware.deviceTree = {
+      enable = lib.mkDefault true;
+      dtbSource = lib.mkDefault sp11.deviceTrees;
+      name = lib.mkDefault "qcom/x1e80100-microsoft-denali-oled.dtb";
+    };
 
-    # Hardware video decode/encode: enable the IRIS node (disabled in the SoC
-    # dtsi because its firmware is vendor-signed) and point it at the Denali
-    # qcvss8380.mbn blob. The node's compatible list falls back to
-    # "qcom,sm8550-iris", which the in-tree 7.2 iris driver matches with
-    # platform data that exactly fits the node's clocks/resets — no driver
-    # patch needed (this mirrors Dale Whinham's proven one-line DT enable on
-    # dwhinham/linux-sp11, commit cff543312f). Gated on the firmware package
-    # being supplied so firmware-less setups don't get a failing probe at boot.
-    # See docs/video-decode.md for the full analysis.
-    #
-    # The root `compatible` is NOT optional: nixpkgs' apply_overlays.py skips
-    # (build log line only, no error) every overlay whose compatible doesn't
-    # intersect the DTB's. "microsoft,denali" matches the OLED and LCD boards.
-    hardware.deviceTree.filter = lib.mkDefault "x1*-microsoft-denali*.dtb";
-    hardware.deviceTree.overlays = lib.optionals (cfg.firmware != null) [
-      {
-        name = "sp11-iris-video";
-        dtsText = ''
-          /dts-v1/;
-          /plugin/;
-
-          / {
-            compatible = "microsoft,denali";
-
-            fragment@0 {
-              target-path = "/soc@0/video-codec@aa00000";
-              __overlay__ {
-                status = "okay";
-                firmware-name = "qcom/x1e80100/microsoft/Denali/qcvss8380.mbn";
-              };
-            };
-          };
-        '';
-      }
-    ];
-
-    # turbineBMW scripts/install.sh's exact cmdline (minus quiet/splash).
-    # clk_ignore_unused/pd_ignore_unused are legacy from the dwhinham era and
-    # deliberately NOT set (audited out in their repo).
     boot.kernelParams = [
-      "loglevel=7"
+      # What Omarchy boots every Snapdragon laptop with.
+      "clk_ignore_unused"
+      "pd_ignore_unused"
+      "arm64.nopauth"
+      "iommu.passthrough=0" # the config defaults to passthrough
       "systemd.tpm2_wait=false"
+
+      # Ours. Kernel crash logs end up in /var/lib/systemd/pstore:
       "efi_pstore.pstore_disable=0"
-      "mem_sleep_default=deep"
-      "cpufreq.default_governor=schedutil"
-      # Default is 10 s, which expires around switch-root, just as udev loads
-      # the display/GPU clock drivers off the real root. See gpucc below.
+      # The default of 10 s expires around switch-root, just as udev loads the
+      # display and GPU clock drivers from the real root. See gpucc below.
       "deferred_probe_timeout=60"
     ];
 
     boot.supportedFilesystems = [ "xfs" ];
 
-    # Opt out of nixpkgs' default initrd module list: our kernel is a 7.3-rc
-    # snapshot whose config predates some 7.2-final additions (xhci_pci_prom21
-    # is in the defaults for kernel >= 7.2 but CONFIG_USB_XHCI_PCI_PROM21 does
-    # not exist in this tree). The initrd also needs the TCSRCC clock
-    # controller that the Qualcomm PCIe PHY (and the 1bf8000/1c08000 root
-    # ports) consume for their clock-parent chain: modules.dep has no idea DT
-    # phandle clock providers exist, so the coldplug-computed set silently
-    # omits tcsrcc, the PHY defers forever, and the NVMe controller never
-    # enumerates. turbineBMW's ISO MODULES= and dwhinham's build.sh both load
-    # tcsrcc-x1e80100 first for the same reason.
+    # What the SSD needs to show up. Nothing computes this for us: the modules
+    # depend on each other through the device tree, which neither modules.dep
+    # nor the initrd builder look at, and one missing clock or regulator driver
+    # leaves the PCIe port waiting for good. The list is Omarchy's for
+    # Snapdragon laptops (install/hardware/qualcomm/initramfs.sh), plus the
+    # clock controllers and PCIe parts, which mkinitcpio adds by itself.
     #
-    # gpucc is the same trap for the screen: the GPU's IOMMU (3da0000.iommu,
-    # builtin arm-smmu) waits for it, and if it isn't there before the
-    # deferred probe timeout the IOMMU fails for good with -110, adreno fails
-    # with -19, and msm takes the panel down with it: no /dev/dri/card*, black
-    # screen. Loaded from the real root it was a coin flip per boot
-    # (12.5-14 s vs a ~12.7 s timeout). turbineBMW's initcpio preloads it too.
-    boot.initrd.includeDefaultModules = false;
-    boot.initrd.availableKernelModules = [
-      "tcsrcc_x1e80100"
-      "gpucc_x1e80100"
-      "phy_qcom_qmp_pcie"
-      "nvme"
-      "usb_storage"
-      "uas"
-    ];
+    # gpucc is the same trap for the screen: the GPU's IOMMU waits for it, and
+    # if it isn't there before the deferred probe timeout, the IOMMU fails for
+    # good and msm takes the panel down with it.
     boot.initrd.kernelModules = [
+      "gcc_x1e80100"
       "tcsrcc_x1e80100"
       "gpucc_x1e80100"
+      "pinctrl_x1e80100"
+      "qnoc_x1e80100"
       "phy_qcom_qmp_pcie"
+      "fixed" # regulators switched by a pin, like the SSD's 3.3 V
+      "spmi_pmic_arb"
+      "qcom_spmi_pmic"
+      "pinctrl_spmi_gpio"
+      "qcom_spmi_regulator"
+      "i2c_qcom_geni"
+      "gpi"
+      "nvmem_qfprom"
+      "nvmem_qcom_spmi_sdam"
+      "qcom_hwspinlock"
+      "smp2p"
+      "qcom_aoss"
+      "pwrseq_pcie_m2"
+      "pci_pwrctrl_pwrseq"
+      "nvme"
     ];
-
-    # turbineBMW's config has CONFIG_TCG_CRB unset (the SP11's TPM is an SPI
-    # CR50 secure element, not a TPM2 CRB device), so the tpm-crb module can
-    # never exist. nixpkgs' systemd initrd unconditionally wants it on
-    # aarch64 (tpm2.nix) — Arch masks tpm2.target for the same reason.
-    boot.initrd.systemd.tpm2.enable = false;
+    boot.initrd.availableKernelModules = {
+      # For booting from USB, which nobody has tried.
+      dwc3_qcom = true;
+      usb_storage = true;
+      uas = true;
+      # On NixOS' default list, but for AMD chipsets and not in this kernel. The
+      # initrd build stops at modules it can't find.
+      xhci_pci_prom21 = lib.mkForce false;
+    };
 
     hardware.enableRedistributableFirmware = lib.mkDefault true;
     hardware.firmware = [
-      sp11.audioTopology
       sp11.ath12kBoard
     ]
     ++ lib.optionals (cfg.firmware != null) [ cfg.firmware ];
@@ -176,12 +150,12 @@ in
       script = "${sp11.bluetoothAddress}/bin/sp11-bluetooth-address hci0";
     };
 
-    # The 7.3 port enables boost support; without this the performance profile
-    # tops out at 2515200 kHz instead of 3417600 (rootfs sp11-cpufreq-boost).
+    # Boost is off at boot; without it the performance profile tops out at
+    # 2515200 kHz instead of 3417600 (rootfs sp11-cpufreq-boost).
     systemd.services.sp11-cpufreq-boost = {
-      description = "Enable cpufreq boost (SP11 7.3 port kernel only)";
+      description = "Enable cpufreq boost";
       wantedBy = [ "multi-user.target" ];
-      unitConfig.ConditionKernelVersion = "*-sp11-73*";
+      unitConfig.ConditionPathExists = "/sys/devices/system/cpu/cpufreq/boost";
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -190,9 +164,24 @@ in
       };
     };
 
-    # Touch + stylus over HID-over-SPI. nixpkgs' services.iptsd works on this
-    # hardware (stock iptsd on Arch today); if the pen dies after resume, the
-    # rootfs ships sp11-iptsd@.service + 70-sp11-iptsd.rules + a suspend hook.
+    # Touch + stylus over HID-over-SPI. Restarted around sleep by a hook below.
     services.iptsd.enable = lib.mkDefault true;
+
+    # turbineBMW's sleep hooks: restart iptsd, wake on the lid only when it was
+    # closed, restore the charge limit and the Flex Keyboard's touchpad mode.
+    environment.etc = lib.mapAttrs' (
+      name: hook: lib.nameValuePair "systemd/system-sleep/${name}" { source = "${hook}/libexec/${name}"; }
+    ) sp11.sleepHooks;
+
+    # Two things that wake a sleeping Snapdragon laptop for nothing: the Wi-Fi
+    # card, and the DSP's message for every percent of battery. From Omarchy's
+    # install/hardware/qualcomm/sleep-wakeups.sh.
+    services.udev.extraRules = ''
+      ACTION=="add|bind|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x17cb", ATTR{class}=="0x028000", ATTR{power/wakeup}="disabled", ATTR{../power/wakeup}="disabled"
+      ACTION=="add|change", SUBSYSTEM=="wakeup", ATTR{device/rpmsg_name}=="lpass", ATTR{device/power/wakeup}="disabled"
+    '';
+
+    # Only for the hardware camera ISP, which loads it by hand.
+    boot.blacklistedKernelModules = [ "qcom_camss_icp" ];
   };
 }

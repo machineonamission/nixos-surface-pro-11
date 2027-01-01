@@ -19,7 +19,8 @@
     "root": {
       "inputs": {
         "nixpkgs": "nixpkgs",
-        "sp11-linux": "sp11-linux"
+        "sp11-linux": "sp11-linux",
+        "sp11-omarchy": "sp11-omarchy"
       }
     },
     "sp11-linux": {
@@ -35,6 +36,22 @@
       "original": {
         "owner": "turbineBMW",
         "repo": "surface-pro-11-linux",
+        "type": "github"
+      }
+    },
+    "sp11-omarchy": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797968669,
+        "narHash": "sha256-KiNsvO4s4PnPf5LyzTj1c8EDM90bfWP3Dd7tdxj9GDU=",
+        "owner": "turbineBMW",
+        "repo": "surface-pro-11-omarchy",
+        "rev": "af4cfa007d71aa7bd14b9e5878e38c970c8692bd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "turbineBMW",
+        "repo": "surface-pro-11-omarchy",
         "type": "github"
       }
     }

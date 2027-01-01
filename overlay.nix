@@ -1,180 +1,140 @@
-# Everything derivable from the turbineBMW surface-pro-11-linux source tree
-# (kernel port, AudioReach topology, WiFi board firmware, Bluetooth address
-# helper, UCM2 overlay). Consumed by modules/hardware.nix + modules/audio.nix
-# — never import this overlay by hand.
-#
-# sp11-linux is the flake input (flake=false → plain source tree).
-{ sp11-linux }:
+# pkgs.sp11: everything built from turbineBMW's two source trees, for the
+# modules in this flake to use. Both are plain source trees (flake = false).
+{ sp11-linux, sp11-omarchy }:
 final: prev:
 let
+  inherit (final) lib;
   sp11 = sp11-linux;
 
-  # turbineBMW's build identity: the tree self-reports 7.2.0 (7.3 merge-window
-  # snapshot, no v7.3 tag existed yet) and the release name comes from
-  # KERNELRELEASE= in their build script. nixpkgs manualConfig derives
-  # kernel.release from Makefile + CONFIG_LOCALVERSION and fails the build
-  # unless it matches modDirVersion — so rewrite that one config line.
-  kernelVersion = "7.2.0-sp11-73beta1";
+  omarchyKernel = import ./kernel { inherit sp11-omarchy; } final;
 
-  kernelConfig = final.runCommand "sp11-kernel-config" { } ''
-    substitute ${sp11}/kernel/port-7.3/config $out \
-      --replace 'CONFIG_LOCALVERSION=""' 'CONFIG_LOCALVERSION="-sp11-73beta1"' \
-      --replace '# CONFIG_VIDEO_QCOM_IRIS is not set' 'CONFIG_VIDEO_QCOM_IRIS=m'
-  '';
-
-  # RootFS UCM confs (user-validated against the X1E80100 AudioReach topology
-  # this repo's kernel ships; the upstream alsa-ucm-conf dispatcher has no
-  # SP11 match, which is why the card enumerates with no profile).
-  #
-  # Surface11-HiFi.conf is vendored from turbineBMW/omarchy-pkgs 5e17a6c: same
-  # routing as the rootfs one, but 84/12 instead of 81/6 for the speaker gains.
-  # It needs the patched snd-soc-x1e80100 from modules/audio.nix: the stock
-  # driver rejects those values, and then the speakers don't come up at all.
-  ucmData = final.runCommand "sp11-ucm-data" { } ''
-    mkdir -p $out/share/alsa/ucm2/Qualcomm/x1e80100
-    cp ${sp11}/rootfs/usr/share/alsa/ucm2/Qualcomm/x1e80100/MICROSOFT-Surface-Pro-11.conf $out/share/alsa/ucm2/Qualcomm/x1e80100/
-    cp ${./modules/files/Surface11-HiFi.conf} $out/share/alsa/ucm2/Qualcomm/x1e80100/Surface11-HiFi.conf
-  '';
+  # One of his packages' source directories. Copied out of the input, so
+  # commits elsewhere in his repo don't rebuild what uses it.
+  omarchyPackage =
+    name:
+    builtins.path {
+      inherit name;
+      path = "${sp11-omarchy}/pkgbuilds/${name}";
+    };
+  support = omarchyPackage "microsoft-surface-pro-11-support";
+  face = omarchyPackage "surface-pro-11-face";
 in
 {
   sp11 = {
     source = sp11;
 
-    kernel = final.linuxKernel.packagesFor (
-      final.linuxKernel.manualConfig {
-        pname = "linux-sp11";
-        version = kernelVersion;
+    # See kernel/default.nix.
+    inherit (omarchyKernel) kernel kernelSource deviceTrees;
 
-        # Base: mainline snapshot 548e7bcd0c54 (BUILDINFO in kernel/port-7.3/).
-        # The flat end-state patch applies cleanly to this exact snapshot.
-        src = final.fetchzip {
-          url = "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/snapshot/548e7bcd0c5460ddcbca9600cea603ebeebf4da7.tar.gz";
-          hash = "sha256-eptSoicdrAECqyj4dqs0qbNeZML4jn1ziQeJyOWEUEo=";
-          name = "linux-sp11-base";
-        };
+    # ── Audio ───────────────────────────────────────────────────────
+    #
+    # All from his support package, see modules/audio.nix for how the parts
+    # depend on each other.
 
-        configfile = kernelConfig;
+    # Tells the DSP to run Qualcomm's speaker protection (SPv5) on what it
+    # plays. linux-firmware only has the plain topology, which the kernel
+    # falls back to when this one is missing.
+    speakerProtectionTopology =
+      final.runCommand "sp11-speaker-protection-topology"
+        {
+          nativeBuildInputs = [ final.alsa-utils ]; # alsatplg
+          topology = "X1E80100-Microsoft-Surface-Pro-11-spv5";
+        }
+        ''
+          mkdir -p $out/lib/firmware/qcom/x1e80100
+          alsatplg -c ${support}/$topology.conf -o $out/lib/firmware/qcom/x1e80100/$topology-tplg.bin
+        '';
 
-        # configfile is a derivation: allowImportFromDerivation makes nixpkgs
-        # readFile it (IFD) so CONFIG_MODULES=y is seen → modules output →
-        # non-empty depmod closure for the initrd.
-        allowImportFromDerivation = true;
+    # Full ucm2 tree + his SP11 profile, because ALSA_CONFIG_UCM2 replaces the
+    # whole search directory. alsa-lib looks for a file named after the card
+    # first, so the links also win over a profile alsa-ucm-conf may get later.
+    ucm = final.runCommand "alsa-ucm2-sp11" { } ''
+      ucm=$out/share/alsa/ucm2
+      mkdir -p $ucm
+      cp -aL ${final.alsa-ucm-conf}/share/alsa/ucm2/. $ucm/
+      chmod -R u+w $ucm
+      install -Dm644 -t $ucm/Qualcomm/surface-pro-11 \
+        ${support}/MICROSOFT-Surface-Pro-11.conf ${support}/Surface11-HiFi.conf
+      for name in X1E80100-Microsoft-Surface-Pro-11 \
+        MicrosoftCorporation-MicrosoftSurfacePro11thEdition-124I00117T000M0000000F0; do
+        ln -s ../../Qualcomm/surface-pro-11/MICROSOFT-Surface-Pro-11.conf $ucm/conf.d/x1e80100/$name.conf
+      done
+    '';
 
-        kernelPatches = [
-          {
-            name = "sp11-port-7.3";
-            patch = "${sp11}/kernel/port-7.3/sp11-port-7.3.patch";
-          }
-          final.kernelPatches.bridge_stp_helper
-          final.kernelPatches.request_key_helper
-        ];
+    # His speaker tuning as a PipeWire filter chain, with two changes of ours.
+    # Both are skipped when the file no longer looks like they expect: the
+    # chain works without them.
+    speakerChain =
+      final.runCommand "sp11-speaker-chain"
+        {
+          passthru.requiredLv2Packages = [ final.lsp-plugins ];
+        }
+        ''
+          conf=$out/share/pipewire/pipewire.conf.d/50-surface-pro-11-speakers.conf
+          install -Dm644 ${support}/50-surface-pro-11-speakers.conf $conf
 
-        # manualConfig ships features = { } otherwise; systemd-boot + the
-        # initrd read efiBootStub (arm64 Image is a PE with the stub,
-        # CONFIG_EFI_STUB=y in their config).
-        features = {
-          efiBootStub = true;
-          zfsSupport = false;
-        };
+          # Filter chains count as virtual devices, which Plasma's volume applet
+          # hides, and this one is the only way to the speakers.
+          sed -i 's/^\( *\)media\.class = Audio\/Sink$/&\n\1node.virtual = false/' $conf
+          grep -q 'node.virtual = false' $conf || echo "WARNING: node.virtual not set"
 
-        extraMeta.branch = "7.2";
-      }
+          # The bass and low mid limiters follow the waveform itself and distort
+          # it by 10 to 25 % near their ceilings. Automatic level regulation does
+          # the slow part of the work and a softer knee the rest: below 0.5 %,
+          # with the same ceilings.
+          sed -i '/name = lim[1-5] /{n;s/alr = 0  knee = 1\.0 /alr = 1  alr_at = 20.0  alr_rt = 300.0  knee = 2.0 /}' $conf
+          [ "$(grep -c 'alr = 1 ' $conf)" = 5 ] || echo "WARNING: limiters unchanged"
+        '';
+
+    # Unity gain for the raw speaker sink, which also gets hidden behind the
+    # chain. The other file hides the infrared camera.
+    speakerRules = final.runCommand "sp11-speaker-rules" { } ''
+      install -Dm644 -t $out/share/wireplumber/wireplumber.conf.d ${support}/51-surface-pro-11-speakers.conf
+    '';
+    cameraRules = final.runCommand "sp11-camera-rules" { } ''
+      install -Dm644 -t $out/share/wireplumber/wireplumber.conf.d ${support}/50-surface-pro-11-cameras.conf
+    '';
+
+    # ── Sleep ───────────────────────────────────────────────────────
+    #
+    # Every sleep hook from his support package, by name without the -sleep.
+    # Each checks for the hardware it is about and does nothing without it.
+    sleepHooks = lib.listToAttrs (
+      map
+        (
+          file:
+          let
+            name = lib.removeSuffix "-sleep" file;
+          in
+          lib.nameValuePair name (
+            final.runCommand name
+              {
+                nativeBuildInputs = [ final.makeWrapper ];
+                buildInputs = [
+                  final.bash
+                  final.python3
+                ];
+              }
+              ''
+                install -Dm755 ${support}/${file} $out/libexec/${name}
+                patchShebangs --host $out/libexec
+                wrapProgram $out/libexec/${name} --prefix PATH : ${
+                  lib.makeBinPath [
+                    final.coreutils
+                    final.gawk
+                    final.gnugrep
+                    final.systemd
+                  ]
+                }
+              ''
+          )
+        )
+        (
+          lib.filter (lib.hasSuffix "-sleep") (
+            lib.attrNames (builtins.readDir "${sp11-omarchy}/pkgbuilds/microsoft-surface-pro-11-support")
+          )
+        )
     );
-
-    # One in-tree module rebuilt with extra patches, for
-    # boot.extraModulePackages: it lands in updates/, which depmod prefers
-    # over the kernel's own copy. Saves rebuilding the whole kernel for a
-    # change to one driver.
-    patchedModule =
-      {
-        kernel, # config.boot.kernelPackages.kernel
-        name,
-        dir, # e.g. "drivers/power/supply"
-        modules, # the .ko files to install from dir
-        patches,
-      }:
-      final.stdenv.mkDerivation {
-        pname = "sp11-${name}";
-        inherit (kernel) version src;
-        patches = (kernel.patches or [ ]) ++ patches;
-        postPatch = "patchShebangs scripts";
-
-        nativeBuildInputs =
-          kernel.moduleBuildDependencies
-          ++ (with final; [
-            bc
-            bison
-            flex
-            kmod
-            openssl
-            python3
-          ]);
-        hardeningDisable = [
-          "pic"
-          "format"
-        ];
-        enableParallelBuilding = true;
-
-        # Same config and symbol table as the running kernel, so the version
-        # magic matches.
-        configurePhase = ''
-          runHook preConfigure
-          build=${kernel.dev}/lib/modules/${kernel.modDirVersion}/build
-          cp ${kernel.configfile} .config
-          chmod u+w .config
-          cp $build/Module.symvers .
-          make $makeFlags -j$NIX_BUILD_CORES modules_prepare
-          runHook postConfigure
-        '';
-        makeFlags = kernel.commonMakeFlags or [ ];
-        buildPhase = ''
-          runHook preBuild
-          make $makeFlags -j$NIX_BUILD_CORES M=${dir} modules
-          runHook postBuild
-        '';
-        installPhase = ''
-          runHook preInstall
-          for ko in ${toString modules}; do
-            install -Dm444 ${dir}/$ko -t $out/lib/modules/${kernel.modDirVersion}/updates
-            test "$(modinfo -F vermagic ${dir}/$ko | cut -d' ' -f1)" = "${kernel.modDirVersion}"
-          done
-          runHook postInstall
-        '';
-
-        meta.platforms = [ "aarch64-linux" ];
-      };
-
-    # AudioReach topology: without it the sound card never registers; the
-    # kernel loads it by the sound node's model name. Merged upstream but
-    # missed the linux-firmware v1.0.4 cut.
-    audioTopology = final.stdenv.mkDerivation {
-      pname = "sp11-audioreach-topology";
-      version = "20260918";
-      src = final.fetchFromGitHub {
-        owner = "linux-msm";
-        repo = "audioreach-topology";
-        rev = "993a17dcb672357998a463a73f120064d6c74f4f";
-        hash = "sha256-L2qem2uUvV/AgQRZCl/LOmAdaWyc13pDTlNjEXDtgVc=";
-      };
-      nativeBuildInputs = [
-        final.cmake
-        final.alsa-utils # alsatplg
-        final.m4
-      ];
-      configurePhase = "true";
-      buildPhase = ''
-        runHook preBuild
-        cmake -B build -S .
-        cmake --build build --target topology_X1E80100-Microsoft-Surface-Pro-11
-        runHook postBuild
-      '';
-      installPhase = ''
-        runHook preInstall
-        install -Dm644 build/qcom/x1e80100/X1E80100-Microsoft-Surface-Pro-11-tplg.bin \
-          $out/lib/firmware/qcom/x1e80100/X1E80100-Microsoft-Surface-Pro-11-tplg.bin
-        runHook postInstall
-      '';
-    };
 
     # WCN7850 (WiFi7) board-2.bin in linux-firmware carries many board configs;
     # the ath12k loader on this machine wants the matching one as board.bin,
@@ -202,31 +162,6 @@ in
       substitute ${sp11}/rootfs/usr/local/libexec/sp11-bluetooth-address $out/bin/sp11-bluetooth-address \
         --replace '#!/bin/bash' '#!${final.bash}/bin/bash'
       chmod +x $out/bin/sp11-bluetooth-address
-    '';
-
-    # Full ucm2 tree + SP11 support. ALSA_CONFIG_UCM2 replaces the whole ucm2
-    # search dir (parser.c), so this must be complete: alsa-ucm-conf as base,
-    # the SP11 confs under Qualcomm/x1e80100/, and a DMI match appended to the
-    # x1e80100 conf.d dispatcher (the CardLongName probe would pin one exact
-    # SMBIOS SKU string; the dispatcher's DMI regex covers every SP11 — and
-    # SP11 5G — board regardless of SKU).
-    ucm = final.runCommand "alsa-ucm2-sp11" { } ''
-      mkdir -p $out/share/alsa/ucm2
-      cp -aL ${final.alsa-ucm-conf}/share/alsa/ucm2/. $out/share/alsa/ucm2/
-      chmod -R u+w $out/share/alsa/ucm2
-      cp -a ${ucmData}/share/alsa/ucm2/. $out/share/alsa/ucm2/
-      cat >> $out/share/alsa/ucm2/conf.d/x1e80100/x1e80100.conf <<'EOF'
-
-      # Surface Pro 11 family ("Denali" + variants), sp11-linux UCM confs.
-      If.SURFACEPro11 {
-      	Condition {
-      		Type RegexMatch
-      		String "''${var:DMI_info}"
-      		Regex "Microsoft Corporation.*Surface.*Microsoft Surface Pro, 11th Edition"
-      	}
-      	True.Include.pro11.File "/Qualcomm/x1e80100/MICROSOFT-Surface-Pro-11.conf"
-      }
-      EOF
     '';
 
     # ── Cameras ─────────────────────────────────────────────────────
@@ -317,8 +252,8 @@ in
 
     # ── Face unlock ─────────────────────────────────────────────────
     #
-    # facelock (tyvsmith) + the three turbineBMW out-of-tree patches, vendored
-    # under modules/facelock/ (shas match the Arch PKGBUILD). No `tpm` feature:
+    # facelock (tyvsmith) + turbineBMW's three out-of-tree patches, written
+    # against the revision below (his facelock package). No `tpm` feature:
     # the Surface has no TPM under Linux and the keyfile backend is what the
     # SP11 module uses. The daemon dlopens libonnxruntime at runtime
     # (ort load-dynamic), so ONNXRUNTIME env is wired in the NixOS module.
@@ -333,10 +268,10 @@ in
         hash = "sha256-lQ6hnfpBSjqn9rKCnNs59Ke0wQu+T9MFvnTrGZUEXp8=";
       };
 
-      patches = [
-        ./modules/facelock/0001-camera-read-the-platform-identity-of-a-symlinked-device.patch
-        ./modules/facelock/0002-daemon-keep-the-camera-off-from-PrepareForSleep-until-resume.patch
-        ./modules/facelock/0003-daemon-interrogate-a-late-camera-before-the-next-authentication.patch
+      patches = map (p: "${omarchyPackage "facelock"}/${p}") [
+        "0001-camera-read-the-platform-identity-of-a-symlinked-device.patch"
+        "0002-daemon-keep-the-camera-off-from-PrepareForSleep-until-resume.patch"
+        "0003-daemon-interrogate-a-late-camera-before-the-next-authentication.patch"
       ];
 
       cargoHash = "sha256-vktIUnXns/tnNniI5FwhuQygInEsD3VridmJGwQ183s=";
@@ -497,7 +432,7 @@ in
       let
         irGraph = final.runCommand "surface-pro-11-ir-graph" { } ''
           mkdir -p $out/bin
-          substitute ${./modules/facelock/surface-pro-11-ir-graph} $out/bin/surface-pro-11-ir-graph \
+          substitute ${face}/surface-pro-11-ir-graph $out/bin/surface-pro-11-ir-graph \
             --replace-fail '#!/bin/sh' '#!${final.bash}/bin/sh'
           chmod +x $out/bin/surface-pro-11-ir-graph
         '';
@@ -522,8 +457,8 @@ in
             ]
           }
           mkdir -p $out/lib/udev/rules.d $out/share/facelock/quirks.d
-          cp ${./modules/facelock/70-surface-pro-11-ir.rules} $out/lib/udev/rules.d/70-surface-pro-11-ir.rules
-          cp ${./modules/facelock/60-surface-pro-11-ir.toml} $out/share/facelock/quirks.d/60-surface-pro-11-ir.toml
+          cp ${face}/70-surface-pro-11-ir.rules $out/lib/udev/rules.d/
+          cp ${face}/60-surface-pro-11-ir.toml $out/share/facelock/quirks.d/
         '';
       };
   };

@@ -4,8 +4,17 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    # turbineBMW's kernel port + userspace fixes for the SP11.
-    # flake=false: it ships no flake; we consume the tree as a raw source.
+    # Both are turbineBMW's, ship no flake and are read as plain source trees.
+    #
+    # The one he actively maintains: Omarchy's kernel recipe with the Surface
+    # Pro 11 patches, its device trees, and the audio, camera and sleep setup.
+    # `nix flake update sp11-omarchy` is how this flake gets a new kernel.
+    sp11-omarchy = {
+      url = "github:turbineBMW/surface-pro-11-omarchy";
+      flake = false;
+    };
+    # The older, distribution independent one. Still the source of the patches
+    # for libcamera, hexagonrpc, libssc and power-profiles-daemon.
     sp11-linux = {
       url = "github:turbineBMW/surface-pro-11-linux";
       flake = false;
@@ -17,12 +26,13 @@
       self,
       nixpkgs,
       sp11-linux,
+      sp11-omarchy,
     }:
     let
       pkgs = nixpkgs.legacyPackages.aarch64-linux.extend self.overlays.default;
     in
     {
-      overlays.default = import ./overlay.nix { inherit sp11-linux; };
+      overlays.default = import ./overlay.nix { inherit sp11-linux sp11-omarchy; };
 
       nixosModules.default = {
         imports = [
@@ -57,6 +67,7 @@
       packages.aarch64-linux = {
         inherit (pkgs.sp11.kernel) kernel;
         inherit (pkgs.sp11)
+          deviceTrees
           facelock
           hexagonrpc
           iioSensorProxy
