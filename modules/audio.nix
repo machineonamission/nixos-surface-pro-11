@@ -9,8 +9,8 @@
 # - WSA884x amps fail to resume from SoundWire suspend (silent playback after
 #   idle) → the speaker node must never suspend (noSuspendConfig below).
 # - The raw sink gets the Windows Dolby tuning behind an optional PipeWire
-#   filter chain (LSP LV2 plugins: EQ + gain + crossover + multiband limiter +
-#   thermal compressor). Its route is always kept at unity gain; with the chain
+#   filter chain (LSP LV2 plugins: EQ + gain + crossover + multiband limiter).
+#   Its route is always kept at unity gain; with the chain
 #   enabled the raw node is hidden behind the chain's limiters. The nixpkgs
 #   pipewire module wires LV2_PATH for us from the config package's
 #   passthru.requiredLv2Packages.
@@ -98,8 +98,8 @@ in
     #   that speaker stays dead until a reboot).
     # - x1e80100: speaker volume ceiling 84/12 instead of 81/6, which
     #   Surface11-HiFi.conf asks for. Only the digital part (+3 dB) is audible:
-    #   "PA Volume" doesn't change the output while the compander is on
-    #   (measured with the microphones, 1 to 6 is the same level).
+    #   "PA Volume" 0 to 12 is all the amplifier's -6 dB floor. Going above 12
+    #   needs other limiter ceilings, see files/50-sp11-speakers.conf.
     boot.extraModulePackages =
       let
         patched =

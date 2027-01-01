@@ -87,20 +87,25 @@ untested here.
 ALSA profile asks for gains that only the patched `snd-soc-x1e80100` accepts.
 Until it is loaded, the speakers don't come up.
 
-The "Internal speakers" sink makes real audio 1.5 to 6 dB louder than the raw
+The "Internal speakers" sink makes real audio 2 to 6 dB louder than the raw
 one (measured in LUFS; quiet material gains the most), and the patched drivers
 add another 3 dB. Don't judge it by a single test tone: a 440 Hz sine falls in
 one of the most limited bands and comes out quieter than raw.
 
 The limiters in `modules/files/50-sp11-speakers.conf` are what protects the
-speakers, because Linux doesn't run the DSP's speaker protection. Lowering the
-gain is always safe, raising a ceiling is not. Windows' own ceilings would add
-about 1.6 dB, but upstream lowered them after the speakers crackled at full
-volume. Unlike upstream's, the bass and low mid limiters here have automatic
-level regulation on: without it they distorted loud sines by 10-25%.
+speakers, because Linux doesn't run the DSP's speaker protection here. Their
+ceilings are Windows' own, and they belong to the amplifier gain:
 
-`SpkrLeft/Right PA Volume` doesn't change the loudness (microphone
-measurement, stock driver, steps 1 to 6). `WSA_RX0/RX1 Digital Volume` does.
+- `SpkrLeft/Right PA Volume` 0 to 12 all mean -6 dB, the amplifier's lowest
+  gain. 13 to 31 go up to +21 dB in 1.5 dB steps. The dB values ALSA shows are
+  wrong. Our driver stops at 12.
+- [Upstream](https://github.com/turbineBMW/surface-pro-11-omarchy) runs 27
+  (+15 dB) with ceilings 3 to 20 dB lower, a thermal compressor and the DSP's
+  speaker protection. Those ceilings at our gain protect nothing and make the
+  speakers sound hollow. Take all of it or none of it.
+
+Unlike upstream's, the bass and low mid limiters here have automatic level
+regulation on: without it they distorted loud sines by about 10%.
 
 ## Cameras
 
