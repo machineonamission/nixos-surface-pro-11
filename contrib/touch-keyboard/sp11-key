@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Press a key combo as real (uinput) key events. Used by the touch keyboard for
+# Ctrl/Alt/Win combos, which the Wayland input-method protocol drops.
+# Arg: sp11-key://29,46   (evdev codes; modifiers first, last one is the key)
+export YDOTOOL_SOCKET="${YDOTOOL_SOCKET:-$XDG_RUNTIME_DIR/.ydotool_socket}"
+[[ -S "$YDOTOOL_SOCKET" ]] || { systemctl --user start ydotool.service; sleep 0.3; }
+IFS=, read -ra codes <<< "${1#sp11-key://}"
+down=(); up=()
+for c in "${codes[@]}"; do [[ "$c" =~ ^[0-9]+$ ]] || exit 1; down+=("$c:1"); up=("$c:0" "${up[@]}"); done
+exec ydotool key "${down[@]}" "${up[@]}"

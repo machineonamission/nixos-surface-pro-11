@@ -159,7 +159,12 @@ suspend, cpufreq boost, both cameras, video decode in Firefox (see
 profiles, ambient light sensor (also after suspend).
 
 **Missing:** HDR, hardware camera ISP, charge limit, Flex Keyboard Bluetooth
-pairing.
+pairing, gyroscope and accelerometer, GPU load in KDE's System Monitor.
+
+[docs/hardware-notes.md](docs/hardware-notes.md) collects smaller quirks (pen in
+Wine, colour banding, silent speakers, no KVM) and describes `contrib/`: a GPU
+plugin patch for System Monitor and a Surface-style touch keyboard, neither
+ported to NixOS yet.
 
 The HDR attempt so far (driver patches, test scripts, results) is on the
 [`hdr` branch](https://github.com/machineonamission/nixos-surface-pro-11/tree/hdr).

@@ -1,0 +1,375 @@
+diff --git a/plugins/gpu/CMakeLists.txt b/plugins/gpu/CMakeLists.txt
+index 894c9d3..a278375 100644
+--- a/plugins/gpu/CMakeLists.txt
++++ b/plugins/gpu/CMakeLists.txt
+@@ -12,7 +12,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+     include(CheckIncludeFile)
+     check_include_file("drm/xe_drm.h" HAVE_XE_DRM_H)
+ 
+-    target_sources(ksystemstats_plugin_gpu PRIVATE LinuxAmdGpu.cpp LinuxIntelGpu.cpp LinuxNvidiaGpu.cpp LinuxBackend.cpp NvidiaGpu.cpp NvidiaSmiProcess.cpp)
++    target_sources(ksystemstats_plugin_gpu PRIVATE LinuxAmdGpu.cpp LinuxIntelGpu.cpp LinuxMsmGpu.cpp LinuxNvidiaGpu.cpp LinuxBackend.cpp NvidiaGpu.cpp NvidiaSmiProcess.cpp)
+ 
+     if(HAVE_XE_DRM_H)
+         target_sources(ksystemstats_plugin_gpu PRIVATE LinuxXeGpu.cpp)
+diff --git a/plugins/gpu/LinuxBackend.cpp b/plugins/gpu/LinuxBackend.cpp
+index 64c4eb7..8023442 100644
+--- a/plugins/gpu/LinuxBackend.cpp
++++ b/plugins/gpu/LinuxBackend.cpp
+@@ -12,8 +12,11 @@
+ 
+ #include <processcore/gpu_utils.h>
+ 
++#include <QFile>
++
+ #include "LinuxAmdGpu.h"
+ #include "LinuxIntelGpu.h"
++#include "LinuxMsmGpu.h"
+ #include "LinuxNvidiaGpu.h"
+ #ifdef HAVE_XE_DRM_H
+ #include "LinuxXeGpu.h"
+@@ -97,6 +100,34 @@ void LinuxBackend::start()
+     }
+ 
+     udev_enumerate_unref(enumerate);
++
++    // Qualcomm Adreno (msm DRM driver) is a device tree platform device, not PCI.
++    enumerate = udev_enumerate_new(m_udev);
++    udev_enumerate_add_match_subsystem(enumerate, "platform");
++    udev_enumerate_scan_devices(enumerate);
++
++    devices = udev_enumerate_get_list_entry(enumerate);
++    for (auto entry = devices; entry; entry = udev_list_entry_get_next(entry)) {
++        auto path = udev_list_entry_get_name(entry);
++        auto platformDevice = udev_device_new_from_syspath(m_udev, path);
++        const char *driver = udev_device_get_driver(platformDevice);
++        if (driver && strcmp(driver, "adreno") == 0) {
++            QFile compatibleFile(QString::fromLocal8Bit(path) + QStringLiteral("/of_node/compatible"));
++            QByteArray compatible;
++            if (compatibleFile.open(QIODevice::ReadOnly)) {
++                compatible = compatibleFile.readAll();
++            }
++
++            auto gpu = new LinuxMsmGpu{QStringLiteral("gpu%1").arg(gpuNumber), LinuxMsmGpu::nameFromCompatible(compatible), QString::fromLocal8Bit(path)};
++            gpu->initialize();
++            m_devices.append(gpu);
++            Q_EMIT deviceAdded(gpu);
++            gpuNumber++;
++        }
++        udev_device_unref(platformDevice);
++    }
++
++    udev_enumerate_unref(enumerate);
+ }
+ 
+ void LinuxBackend::stop()
+diff --git a/plugins/gpu/LinuxMsmGpu.cpp b/plugins/gpu/LinuxMsmGpu.cpp
+new file mode 100644
+index 0000000..6cf117c
+--- /dev/null
++++ b/plugins/gpu/LinuxMsmGpu.cpp
+@@ -0,0 +1,251 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Melody
++ *
++ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
++ */
++
++#include "LinuxMsmGpu.h"
++
++#include <QDir>
++#include <QFile>
++
++#include <dirent.h>
++#include <fcntl.h>
++#include <unistd.h>
++
++#include <cstring>
++
++#include <systemstats/SensorProperty.h>
++
++static QByteArray readFile(const QString &path)
++{
++    QFile file(path);
++    if (!file.open(QIODevice::ReadOnly)) {
++        return {};
++    }
++    return file.readAll().trimmed();
++}
++
++// fdinfo memory values look like "1234 KiB", "12 MiB" or a bare byte count.
++static quint64 parseMemory(const QByteArray &value)
++{
++    const auto parts = value.simplified().split(' ');
++    quint64 amount = parts.value(0).toULongLong();
++    const QByteArray unit = parts.value(1);
++    if (unit == "KiB") {
++        amount *= 1024ULL;
++    } else if (unit == "MiB") {
++        amount *= 1024ULL * 1024ULL;
++    } else if (unit == "GiB") {
++        amount *= 1024ULL * 1024ULL * 1024ULL;
++    }
++    return amount;
++}
++
++QString LinuxMsmGpu::nameFromCompatible(const QByteArray &compatible)
++{
++    // compatible is a NUL-separated list, e.g. "qcom,adreno-43050c01\0qcom,adreno\0"
++    const auto entries = compatible.split('\0');
++    for (const auto &entry : entries) {
++        if (!entry.startsWith("qcom,adreno-")) {
++            continue;
++        }
++        const QByteArray id = entry.mid(qstrlen("qcom,adreno-"));
++
++        // Old style: "qcom,adreno-630.2" -> Adreno 630
++        if (id.contains('.')) {
++            return QStringLiteral("Adreno %1").arg(QString::fromLatin1(id.left(id.indexOf('.'))));
++        }
++
++        // New style: raw chip id
++        bool ok = false;
++        const uint chipId = id.toUInt(&ok, 16);
++        if (ok) {
++            switch (chipId) {
++            case 0x43050a01:
++            case 0x43050c01:
++                return QStringLiteral("Adreno X1-85");
++            default:
++                return QStringLiteral("Adreno (%1)").arg(QString::fromLatin1(id));
++            }
++        }
++    }
++    return QStringLiteral("Adreno");
++}
++
++LinuxMsmGpu::LinuxMsmGpu(const QString &id, const QString &name, const QString &devicePath)
++    : GpuDevice(id, name)
++    , m_devicePath(devicePath)
++{
++    const QDir devfreqDir(m_devicePath + QStringLiteral("/devfreq"));
++    const auto devfreqs = devfreqDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
++    if (!devfreqs.isEmpty()) {
++        m_devfreqPath = devfreqDir.filePath(devfreqs.first());
++    }
++
++    const QDir thermalDir(QStringLiteral("/sys/class/thermal"));
++    const auto zones = thermalDir.entryList({QStringLiteral("thermal_zone*")}, QDir::Dirs | QDir::NoDotAndDotDot);
++    for (const auto &zone : zones) {
++        const QString zonePath = thermalDir.filePath(zone);
++        if (readFile(zonePath + QStringLiteral("/type")).startsWith("gpu")) {
++            m_thermalZones << zonePath + QStringLiteral("/temp");
++        }
++    }
++}
++
++void LinuxMsmGpu::initialize()
++{
++    GpuDevice::initialize();
++
++    if (!m_devfreqPath.isEmpty()) {
++        m_coreFrequencyProperty->setMax(readFile(m_devfreqPath + QStringLiteral("/max_freq")).toULongLong() / 1000000);
++    }
++
++    // Unified memory: the GPU can use all of system RAM.
++    const auto meminfo = readFile(QStringLiteral("/proc/meminfo")).split('\n');
++    for (const auto &line : meminfo) {
++        if (line.startsWith("MemTotal:")) {
++            m_totalVramProperty->setValue(line.mid(qstrlen("MemTotal:")).simplified().split(' ').value(0).toULongLong() * 1024ULL);
++            break;
++        }
++    }
++}
++
++void LinuxMsmGpu::update()
++{
++    if (!m_devfreqPath.isEmpty() && m_coreFrequencyProperty->isSubscribed()) {
++        m_coreFrequencyProperty->setValue(readFile(m_devfreqPath + QStringLiteral("/cur_freq")).toULongLong() / 1000000);
++    }
++
++    if (m_temperatureProperty->isSubscribed()) {
++        updateTemperature();
++    }
++
++    // Scanning /proc is the expensive part; only do it while someone is watching.
++    if (m_usageProperty->isSubscribed() || m_usedVramProperty->isSubscribed()) {
++        updateUsageAndMemory();
++    } else {
++        m_timer.invalidate();
++        m_lastEngineNs.clear();
++    }
++}
++
++void LinuxMsmGpu::updateTemperature()
++{
++    int maxTemp = 0;
++    for (const auto &zone : std::as_const(m_thermalZones)) {
++        maxTemp = std::max(maxTemp, readFile(zone).toInt());
++    }
++    if (!m_thermalZones.isEmpty()) {
++        m_temperatureProperty->setValue(maxTemp / 1000.0);
++    }
++}
++
++void LinuxMsmGpu::updateUsageAndMemory()
++{
++    QHash<quint64, quint64> engineNs;
++    quint64 residentMemory = 0;
++
++    DIR *proc = opendir("/proc");
++    if (!proc) {
++        return;
++    }
++
++    char linkTarget[64];
++    char pathBuf[64];
++    while (dirent *pidEntry = readdir(proc)) {
++        if (pidEntry->d_name[0] < '0' || pidEntry->d_name[0] > '9') {
++            continue;
++        }
++
++        snprintf(pathBuf, sizeof(pathBuf), "/proc/%s/fd", pidEntry->d_name);
++        const int fdDirFd = open(pathBuf, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
++        if (fdDirFd < 0) {
++            continue; // other users' processes
++        }
++        DIR *fdDir = fdopendir(fdDirFd);
++        if (!fdDir) {
++            close(fdDirFd);
++            continue;
++        }
++
++        while (dirent *fdEntry = readdir(fdDir)) {
++            if (fdEntry->d_name[0] == '.') {
++                continue;
++            }
++            const ssize_t len = readlinkat(fdDirFd, fdEntry->d_name, linkTarget, sizeof(linkTarget) - 1);
++            if (len <= 0) {
++                continue;
++            }
++            linkTarget[len] = '\0';
++            if (strncmp(linkTarget, "/dev/dri/", 9) != 0) {
++                continue;
++            }
++
++            QFile fdinfo(QStringLiteral("/proc/%1/fdinfo/%2").arg(QLatin1String(pidEntry->d_name), QLatin1String(fdEntry->d_name)));
++            if (!fdinfo.open(QIODevice::ReadOnly)) {
++                continue;
++            }
++
++            bool isMsm = false;
++            bool haveClientId = false;
++            quint64 clientId = 0;
++            quint64 ns = 0;
++            quint64 resident = 0;
++            quint64 total = 0;
++            const auto lines = fdinfo.readAll().split('\n');
++            for (const auto &line : lines) {
++                const int colon = line.indexOf(':');
++                if (colon < 0) {
++                    continue;
++                }
++                const QByteArray key = line.left(colon);
++                const QByteArray value = line.mid(colon + 1).trimmed();
++                if (key == "drm-driver") {
++                    isMsm = value == "msm";
++                } else if (key == "drm-client-id") {
++                    clientId = value.toULongLong();
++                    haveClientId = true;
++                } else if (key == "drm-engine-gpu") {
++                    ns = value.split(' ').value(0).toULongLong();
++                } else if (key == "drm-resident-memory") {
++                    resident = parseMemory(value);
++                } else if (key == "drm-total-memory") {
++                    total = parseMemory(value);
++                }
++            }
++
++            // The same DRM file can be shared by several fds/processes; count it once.
++            if (!isMsm || !haveClientId || engineNs.contains(clientId)) {
++                continue;
++            }
++            engineNs.insert(clientId, ns);
++            residentMemory += resident ? resident : total;
++        }
++        closedir(fdDir); // also closes fdDirFd
++    }
++    closedir(proc);
++
++    if (m_usedVramProperty->isSubscribed()) {
++        m_usedVramProperty->setValue(residentMemory);
++    }
++
++    if (m_timer.isValid()) {
++        const qint64 elapsedNs = m_timer.nsecsElapsed();
++        quint64 busyNs = 0;
++        for (auto it = engineNs.cbegin(); it != engineNs.cend(); ++it) {
++            const auto last = m_lastEngineNs.constFind(it.key());
++            if (last != m_lastEngineNs.cend() && it.value() >= last.value()) {
++                busyNs += it.value() - last.value();
++            }
++        }
++        if (elapsedNs > 0) {
++            m_usageProperty->setValue(std::min(100.0, 100.0 * double(busyNs) / double(elapsedNs)));
++        }
++    }
++
++    m_timer.start();
++    m_lastEngineNs = std::move(engineNs);
++}
++
++#include "moc_LinuxMsmGpu.cpp"
+diff --git a/plugins/gpu/LinuxMsmGpu.h b/plugins/gpu/LinuxMsmGpu.h
+new file mode 100644
+index 0000000..4ab1340
+--- /dev/null
++++ b/plugins/gpu/LinuxMsmGpu.h
+@@ -0,0 +1,48 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Melody
++ *
++ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
++ */
++
++#pragma once
++
++#include "GpuDevice.h"
++
++#include <QElapsedTimer>
++#include <QHash>
++
++/**
++ * Qualcomm Adreno GPU driven by the upstream msm DRM driver.
++ *
++ * Adreno is a platform (device tree) device, not PCI, so it is found by its
++ * "qcom,adreno" compatible. Data sources:
++ *  - usage:       sum of drm-engine-gpu deltas from /proc/<pid>/fdinfo (msm
++ *                 exposes no global busy counter in sysfs)
++ *  - frequency:   devfreq cur_freq / max_freq
++ *  - temperature: hottest "gpu*" thermal zone
++ *  - memory:      sum of drm-resident-memory (unified memory; total = RAM)
++ */
++class LinuxMsmGpu : public GpuDevice
++{
++    Q_OBJECT
++
++public:
++    LinuxMsmGpu(const QString &id, const QString &name, const QString &devicePath);
++
++    void initialize() override;
++    void update() override;
++
++    static QString nameFromCompatible(const QByteArray &compatible);
++
++private:
++    void updateUsageAndMemory();
++    void updateTemperature();
++
++    QString m_devicePath;
++    QString m_devfreqPath;
++    QStringList m_thermalZones;
++
++    // drm-client-id -> last drm-engine-gpu value (ns)
++    QHash<quint64, quint64> m_lastEngineNs;
++    QElapsedTimer m_timer;
++};

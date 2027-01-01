@@ -1,0 +1,81 @@
+#!/usr/bin/python3
+"""Toggle offline dictation: mic -> Vosk -> typed into the focused window via ydotool.
+Triggered by the mic key on the touch keyboard (sp11-dictate://toggle) or run directly."""
+import json, os, signal, subprocess, sys, time
+
+RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+PIDFILE = f"{RUN}/sp11-dictate.pid"
+LOG = f"{RUN}/sp11-dictate.log"
+MODEL = os.path.expanduser("~/.local/share/vosk/vosk-model-small-en-us-0.15")
+os.environ.setdefault("YDOTOOL_SOCKET", f"{RUN}/.ydotool_socket")
+
+
+def notify(msg):
+    subprocess.run(["notify-send", "-a", "Dictation", "-t", "1800", "-i", "audio-input-microphone", msg],
+                   check=False, stderr=subprocess.DEVNULL)
+
+
+def running_pid():
+    try:
+        pid = int(open(PIDFILE).read())
+        os.kill(pid, 0)
+        if b"sp11-dictate" in open(f"/proc/{pid}/cmdline", "rb").read():
+            return pid
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def toggle():
+    pid = running_pid()
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        notify("Dictation off")
+    else:
+        notify("Dictation on - speak now, tap the mic again to stop")
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "run"], start_new_session=True,
+                         stdout=open(LOG, "w"), stderr=subprocess.STDOUT)
+
+
+def type_text(text):
+    text = text.strip()
+    if text:
+        subprocess.run(["ydotool", "type", "--key-delay", "3", "--", text[0].upper() + text[1:] + " "], check=False)
+
+
+def run():
+    from vosk import KaldiRecognizer, Model, SetLogLevel
+    SetLogLevel(-1)
+    # ydotoold (user unit) provides /dev/uinput typing
+    subprocess.run(["systemctl", "--user", "start", "ydotool.service"], check=False)
+    for _ in range(30):
+        if os.path.exists(os.environ["YDOTOOL_SOCKET"]):
+            break
+        time.sleep(0.1)
+    open(PIDFILE, "w").write(str(os.getpid()))
+    rec = KaldiRecognizer(Model(MODEL), 16000)
+    mic = subprocess.Popen(["parecord", "--raw", "--format=s16le", "--rate=16000", "--channels=1"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    stop = []
+    signal.signal(signal.SIGTERM, lambda *_: stop.append(1))
+    try:
+        while not stop:
+            data = mic.stdout.read(4000)
+            if not data:
+                break
+            if rec.AcceptWaveform(data):
+                type_text(json.loads(rec.Result()).get("text", ""))
+        type_text(json.loads(rec.FinalResult()).get("text", ""))
+    finally:
+        mic.terminate()
+        try:
+            os.remove(PIDFILE)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "run":
+        run()
+    else:
+        toggle()

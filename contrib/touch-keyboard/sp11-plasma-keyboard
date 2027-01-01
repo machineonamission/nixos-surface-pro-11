@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Safe launcher for the SP11 custom Plasma Keyboard layout.
+# Runs plasma-keyboard with our layouts; if they fail to load, error out when used,
+# or the keyboard crash-loops, it switches itself off, notifies you, and runs the
+# STOCK keyboard instead (this process stays the one KWin tracks, so no restart needed).
+# Re-enable after fixing: scripts/install-sp11-keyboard.sh   (or: rm ~/.local/state/sp11-keyboard/disabled)
+# Escape hatch that never depends on this file: System Settings -> Keyboard -> Virtual Keyboard
+# -> pick plain "Plasma Keyboard".
+BIN_KB="${SP11_KB_BIN:-/usr/bin/plasma-keyboard}"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/sp11-keyboard"
+LAYOUTS="$HOME/.local/share/sp11-keyboard/layouts"
+LOG="$STATE/plasma-keyboard.log"
+PATTERN='sp11-keyboard/layouts/.*(Syntax error|is not a type|ReferenceError|TypeError|File not found|not installed|Component is not ready|Cannot assign)'
+mkdir -p "$STATE"
+
+stock() { unset QT_VIRTUALKEYBOARD_LAYOUT_PATH PLASMA_KEYBOARD_USE_QT_LAYOUTS; exec "$BIN_KB" "$@"; }
+disable() {
+  echo "$(date -Is) $1" > "$STATE/disabled"
+  notify-send -a "Touch keyboard" -i input-keyboard-virtual "Custom keyboard turned off" \
+    "$1. Using the stock Plasma keyboard. Details: $LOG" 2>/dev/null || true
+}
+
+[[ -e "$STATE/disabled" ]] && stock "$@"
+for f in main symbols numbers digits dialpad handwriting; do
+  [[ -f "$LAYOUTS/en_US/$f.qml" ]] || { disable "layout file $f.qml is missing"; stock "$@"; }
+done
+[[ -f "$LAYOUTS/en_US/EmojiData.js" ]] || { disable "EmojiData.js is missing"; stock "$@"; }
+
+while :; do
+  : > "$LOG"
+  QT_VIRTUALKEYBOARD_LAYOUT_PATH="$LAYOUTS" PLASMA_KEYBOARD_USE_QT_LAYOUTS=1 \
+    "$BIN_KB" "$@" 2> >(tee -a "$LOG" >&2) &
+  child=$!
+  trap 'kill "$child" 2>/dev/null' TERM INT HUP
+  start=$SECONDS
+
+  # Watch our own log for layout problems.
+  ( tail -n +1 -F --pid="$child" "$LOG" 2>/dev/null | grep -m1 -E "$PATTERN" >/dev/null \
+    && { disable "layout error: $(grep -m1 -E "$PATTERN" "$LOG" | cut -c1-160)"; kill "$child" 2>/dev/null; } ) &
+
+  restart=0
+  trap 'restart=1; kill "$child" 2>/dev/null' USR1   # installer: reload layouts in place
+  while kill -0 "$child" 2>/dev/null; do wait "$child"; rc=$?; done
+  wait "$child" 2>/dev/null; [[ -n "${rc:-}" ]] || rc=0
+  (( restart )) && continue
+
+[[ -e "$STATE/disabled" ]] && stock "$@"
+
+# Crash-loop guard: 3 quick non-zero exits in a row -> give up on the custom layout.
+if (( rc != 0 && rc < 128 + 15 && SECONDS - start < 10 )); then
+  n=$(( $(cat "$STATE/crashes" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STATE/crashes"
+  if (( n >= 3 )); then disable "keyboard crashed $n times in a row"; stock "$@"; fi
+else
+  echo 0 > "$STATE/crashes"
+fi
+exit "$rc"
+done
