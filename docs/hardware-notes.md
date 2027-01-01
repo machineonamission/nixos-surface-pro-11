@@ -77,26 +77,35 @@ the hypervisor level. Only slow, fully emulated VMs work.
 
 ## Battery suddenly at 0 %
 
-Seen once in the log on the old kernel (2027-01-01, plugged in, CPU busy), and
-before that by eye, mostly when left plugged in at 100 %. Plasma says "Battery
-Critical (0% Remaining)" and hibernates after 60 seconds. Press Cancel;
-unplugging and replugging the charger brings the battery back.
+Now and then the battery reads 0 % for a moment, and Plasma shows "Battery
+Critical (0% Remaining)" with a 60 second countdown to hibernation. The battery
+itself is fine.
 
-The battery is fine. One read of it timed out:
+The countdown stops by itself as soon as the charge reads normally again. When
+it runs out, Plasma (6.8.4) only hibernates if the tablet is unplugged and still
+reads as critical. So a short dip does nothing, but one of over a minute on
+battery would. Cancel stops it either way.
+
+**Omarchy's kernel** (`qcom-battmgr-bat`): seen once, on battery at 97 %, for six
+seconds. Nothing in the kernel log. UPower recorded 0 %, a rate of 0 W and
+8.65 V, and afterwards the design capacity read 50 Wh instead of 51.48 Wh. So the
+battery firmware probably answered with placeholder values for a moment.
+`qcom_battmgr` passes on whatever it gets, so the fix would be a plausibility
+check in that driver, upstream.
+
+**The old kernel** (`BAT1`, the Surface EC's driver): mostly when left plugged in
+at 100 %, and it lasted until the charger was replugged. One read had timed out:
 
 ```
 power_supply BAT1: driver failed to report `present' property: -110
 ```
 
-UPower (1.91.6) takes a failed read of `present` for a removed battery. Until
-it restarts it may also keep a full capacity of 0 Wh.
+UPower (1.91.6) takes that for a removed battery. Whether both have the same
+cause isn't known.
 
-`BAT1` was the Surface EC's battery driver. Omarchy's kernel reads the battery
-through `qcom_battmgr` instead, so that timeout is gone. `qcom_battmgr` has a
-one second timeout of its own, though, and UPower would react the same way.
-Look for the same message with `qcom-battmgr-bat`:
-`journalctl -k --grep 'failed to report'`. If it's there, the fix belongs in
-UPower: an error isn't a missing battery.
+To see it happen: `udevadm monitor --kernel --property
+--subsystem-match=power_supply` prints every battery reading the kernel
+announces, `journalctl -k --grep 'failed to report'` shows timeouts.
 
 ## Missing sensors
 

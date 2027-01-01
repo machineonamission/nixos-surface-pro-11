@@ -200,12 +200,17 @@ hardware.surfacePro11.sensors.config = ./prosnscfgcrd;
 
 ## Status
 
-Tested on hardware with the previous kernel (turbineBMW's 7.3 port): boot,
-Wi-Fi, Bluetooth, touch + pen, speakers + mics, suspend, cpufreq boost, both
-cameras, video decode in Firefox (see
+Tested on hardware with Omarchy's kernel (7.3.8-10.2): boot, Wi-Fi, Bluetooth,
+touch + pen, speakers with the DSP protection running, mics, cpufreq boost, all
+three cameras, H.264 decoding with ffmpeg (see
 [docs/video-decode.md](docs/video-decode.md)), face unlock, battery, power
-profiles, ambient light sensor (also after suspend). **Omarchy's kernel builds,
-but hasn't been tested yet.**
+profiles, ambient light sensor, and a short suspend with the lid.
+
+**Not tested with it yet:** a longer suspend, video decoding in Firefox (worked
+on the previous kernel), USB-C displays and their sound, the charge limit.
+
+**Known problem:** the battery can read 0 % for a few seconds, see
+[docs/hardware-notes.md](docs/hardware-notes.md#battery-suddenly-at-0-).
 
 **Missing:** HDR, hardware camera ISP, gyroscope and accelerometer, GPU load in
 KDE's System Monitor, and the parts of turbineBMW's support package listed in
