@@ -25,10 +25,15 @@ let
   # RootFS UCM confs (user-validated against the X1E80100 AudioReach topology
   # this repo's kernel ships; the upstream alsa-ucm-conf dispatcher has no
   # SP11 match, which is why the card enumerates with no profile).
+  #
+  # Surface11-HiFi.conf is vendored from turbineBMW/omarchy-pkgs 5e17a6c: same
+  # routing as the rootfs one, but 84/12 instead of 81/6 for the speaker gains.
+  # It needs the patched snd-soc-x1e80100 from modules/audio.nix: the stock
+  # driver rejects those values, and then the speakers don't come up at all.
   ucmData = final.runCommand "sp11-ucm-data" { } ''
     mkdir -p $out/share/alsa/ucm2/Qualcomm/x1e80100
     cp ${sp11}/rootfs/usr/share/alsa/ucm2/Qualcomm/x1e80100/MICROSOFT-Surface-Pro-11.conf $out/share/alsa/ucm2/Qualcomm/x1e80100/
-    cp ${sp11}/rootfs/usr/share/alsa/ucm2/Qualcomm/x1e80100/Surface11-HiFi.conf $out/share/alsa/ucm2/Qualcomm/x1e80100/
+    cp ${./modules/files/Surface11-HiFi.conf} $out/share/alsa/ucm2/Qualcomm/x1e80100/Surface11-HiFi.conf
   '';
 in
 {

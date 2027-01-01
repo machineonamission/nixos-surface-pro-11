@@ -35,7 +35,7 @@ All under `hardware.surfacePro11`:
 | --- | --- | --- |
 | `enable` | `false` | sp11 kernel (7.2.0-sp11-73beta1, turbineBMW's port), device tree + systemd-boot wiring, initrd modules, AudioReach topology, WCN7850 board firmware, Bluetooth address fixup, cpufreq boost, iptsd (touch + pen) |
 | `firmware` | `null` | your private package with the non-redistributable firmware. Also switches on the IRIS video codec |
-| `audio.enable` | follows `enable` | UCM profile, WirePlumber rule that keeps the speaker amps awake, rtkit |
+| `audio.enable` | follows `enable` | patched speaker amplifier + sound card drivers, UCM profile, WirePlumber rule that keeps the amps awake, rtkit. See [Speakers](#speakers) |
 | `audio.loudFilterChain` | `true` | "Internal speakers" sink: EQ + limiters rebuilt from the Windows Dolby tuning, in front of the raw speaker sink; when disabled, use the raw sink at unity gain |
 | `camera.enable` | follows `enable` | front + rear cameras in PipeWire: libcamera with IMX681 support, IR sensor hidden from pickers |
 | `faceUnlock.enable` | `false` | [facelock](https://github.com/tyvsmith/facelock) on the IR camera, for the Plasma lock screen |
@@ -80,6 +80,26 @@ The test machine runs the audio DSP and video codec files from MSI
 `26.094.41119.0`. Its GPU and compute DSP files come from an older
 installation and have different hashes than that MSI's; the newer ones are
 untested here.
+
+## Speakers
+
+**Reboot after the first switch to a version with the patched drivers.** The
+ALSA profile asks for gains that only the patched `snd-soc-x1e80100` accepts.
+Until it is loaded, the speakers don't come up.
+
+The "Internal speakers" sink makes real audio 1.5 to 6 dB louder than the raw
+one (measured in LUFS; quiet material gains the most), and the patched drivers
+add another 3 dB. Don't judge it by a single test tone: a 440 Hz sine falls in
+one of the most limited bands and comes out quieter than raw.
+
+The limiters in `modules/files/50-sp11-speakers.conf` are what protects the
+speakers, because Linux doesn't run the DSP's speaker protection. Lowering the
+gain is always safe, raising a ceiling is not. Windows' own ceilings would add
+about 1.6 dB, but upstream lowered them after the speakers crackled at full
+volume.
+
+`SpkrLeft/Right PA Volume` doesn't change the loudness (microphone
+measurement, stock driver, steps 1 to 6). `WSA_RX0/RX1 Digital Volume` does.
 
 ## Cameras
 
@@ -163,5 +183,6 @@ obvious first step there, but nobody has tried this flake on one.
 
 - [turbineBMW/surface-pro-11-linux](https://github.com/turbineBMW/surface-pro-11-linux): kernel port + userspace fixes, including the light sensor and power profiles (MIT)
 - turbineBMW's [omarchy packages](https://github.com/turbineBMW/surface-pro-11-omarchy): audio tuning, face unlock
+- [omacom/omarchy-pkgs](https://github.com/omacom/omarchy-pkgs): speaker amplifier and volume patches (`linux-omarchy-aarch64`)
 - [dwhinham/linux-sp11](https://github.com/dwhinham/linux-sp11): IRIS device tree enablement
 - [linux-msm/audioreach-topology](https://github.com/linux-msm/audioreach-topology): sound topology

@@ -91,6 +91,47 @@ in
   };
 
   config = lib.mkIf (config.hardware.surfacePro11.enable && cfg.enable) {
+    # Speaker amplifier and sound card drivers with the SP11 patches from
+    # omacom/omarchy-pkgs (linux-omarchy-aarch64 2147, 2154, 2441-2443):
+    # - wsa884x: the 2S / 4 ohm current limits Windows uses instead of the
+    #   1S / 8 ohm defaults, and recovery when an amplifier faults (without it
+    #   that speaker stays dead until a reboot).
+    # - x1e80100: speaker volume ceiling 84/12 instead of 81/6, which
+    #   Surface11-HiFi.conf asks for. Only the digital part (+3 dB) is audible:
+    #   "PA Volume" doesn't change the output while the compander is on
+    #   (measured with the microphones, 1 to 6 is the same level).
+    boot.extraModulePackages =
+      let
+        patched =
+          args:
+          pkgs.sp11.patchedModule (
+            args
+            // {
+              inherit (config.boot.kernelPackages) kernel;
+              # One touches both drivers, so both builds get the whole series.
+              patches = [
+                ./patches/wsa884x-1-pa-recovery-2s-profile.patch
+                ./patches/x1e80100-1-speaker-volume-ceiling.patch
+                ./patches/wsa884x-x1e80100-2-all-denali.patch
+                ./patches/wsa884x-3-pa-fault-loop.patch
+                ./patches/wsa884x-4-keep-supply-config.patch
+              ];
+            }
+          );
+      in
+      [
+        (patched {
+          name = "snd-soc-wsa884x";
+          dir = "sound/soc/codecs";
+          modules = [ "snd-soc-wsa884x.ko" ];
+        })
+        (patched {
+          name = "snd-soc-x1e80100";
+          dir = "sound/soc/qcom";
+          modules = [ "snd-soc-x1e80100.ko" ];
+        })
+      ];
+
     services.pipewire = {
       enable = true;
       alsa.enable = true;
