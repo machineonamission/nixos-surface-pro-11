@@ -96,7 +96,8 @@ The limiters in `modules/files/50-sp11-speakers.conf` are what protects the
 speakers, because Linux doesn't run the DSP's speaker protection. Lowering the
 gain is always safe, raising a ceiling is not. Windows' own ceilings would add
 about 1.6 dB, but upstream lowered them after the speakers crackled at full
-volume.
+volume. Unlike upstream's, the bass and low mid limiters here have automatic
+level regulation on: without it they distorted loud sines by 10-25%.
 
 `SpkrLeft/Right PA Volume` doesn't change the loudness (microphone
 measurement, stock driver, steps 1 to 6). `WSA_RX0/RX1 Digital Volume` does.
